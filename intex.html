@@ -1,0 +1,1264 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <title>Bharat Auto Traders - Composition 1% GST & Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f3f4f6; }
+    .badge-short { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; }
+    @media print {
+      body { background: #ffffff !important; padding: 0 !important; margin: 0 !important; }
+      body > *:not(#printableBillArea) { display: none !important; }
+      #printableBillArea { display: block !important; width: 100% !important; padding: 8px !important; }
+    }
+  </style>
+</head>
+<body class="pb-28">
+
+  <header class="sticky top-0 z-30 shadow-md">
+    <div id="offlineBanner" class="hidden bg-amber-400 text-slate-950 text-[11px] font-extrabold text-center py-1 px-2">
+      📡 Offline Mode — Stock & Search Chalu Hai (Live Sync & AI Scan ke liye Net chahiye)
+    </div>
+    <div class="bg-slate-900 text-white">
+      <div class="max-w-4xl mx-auto px-3 py-2.5 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-lg font-bold tracking-wide flex items-center gap-1.5 truncate"><span class="bg-amber-500 text-slate-900 px-1.5 py-0.5 rounded text-xs font-extrabold">BAT</span>BHARAT AUTO TRADERS</h1>
+          <p class="text-[10px] sm:text-[11px] text-slate-300 truncate">Composition 1% GST | <span id="syncStatusText">Local Only</span></p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="openOwnerPinModal()" id="roleBadgeBtn" class="bg-slate-700 px-2 py-1.5 rounded-lg text-[11px] font-bold border border-slate-600">🔒 Staff</button>
+          <button onclick="openAuditModal()" id="btnTopAudit" class="hidden bg-blue-600 hover:bg-blue-700 px-2 py-1.5 rounded-lg text-xs font-bold shadow-sm">📋 Audit</button>
+          <button onclick="openSettings()" class="bg-slate-800 hover:bg-slate-700 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-700">⚙️</button>
+        </div>
+      </div>
+    </div>
+    <nav id="mainNavBar" class="bg-white border-b border-slate-200">
+      <div class="max-w-4xl mx-auto flex h-12">
+        <button onclick="switchMainTab('STOCK')" id="navSTOCK" class="flex-1 flex items-center justify-center gap-1 text-amber-600 font-extrabold border-b-2 border-amber-500 text-xs sm:text-sm"><span>📦</span><span>Stock</span></button>
+        <button onclick="switchMainTab('PURCHASE')" id="navPURCHASE" class="hidden flex-1 flex items-center justify-center gap-1 text-slate-500 font-semibold text-xs sm:text-sm"><span>📥</span><span>Purchase</span></button>
+        <button onclick="switchMainTab('SELL')" id="navSELL" class="hidden flex-1 flex items-center justify-center gap-1 text-slate-500 font-semibold text-xs sm:text-sm"><span>💰</span><span>Sell</span></button>
+        <button onclick="switchMainTab('PARTIES')" id="navPARTIES" class="hidden flex-1 flex items-center justify-center gap-1 text-slate-500 font-semibold text-xs sm:text-sm"><span>👥</span><span>Parties</span></button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-3 pt-3 space-y-3">
+
+    <!-- TAB 1: STOCK -->
+    <section id="tabStock" class="space-y-3">
+      <div id="lowStockBanner" class="hidden bg-red-50 border-2 border-red-300 rounded-xl p-3 shadow-sm flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5"><span class="text-xl animate-pulse">🔔</span><div><p class="text-xs font-extrabold text-red-800">Low / 0 Stock Alert!</p><p id="lowStockText" class="text-xs text-red-700"></p></div></div>
+        <button onclick="openLowStockModal()" class="bg-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg whitespace-nowrap">Dekhein 📋</button>
+      </div>
+
+      <div id="stockUndoBox" class="hidden bg-amber-50 border-2 border-amber-300 rounded-xl p-2.5 text-xs flex justify-between items-center shadow-sm">
+        <span id="stockUndoText" class="text-amber-950 font-bold truncate pr-2"></span>
+        <div class="flex items-center gap-1.5"><button onclick="undoLastDelete()" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-lg whitespace-nowrap">↩️ Undo</button><button onclick="document.getElementById('stockUndoBox').classList.add('hidden')" class="text-amber-800 font-bold px-1">✕</button></div>
+      </div>
+
+      <div id="ownerStatsGrid" class="hidden grid grid-cols-3 gap-2">
+        <div class="bg-white p-2.5 rounded-xl shadow-sm border"><p class="text-[10px] text-slate-500 font-medium">Total Stock</p><p class="text-base font-extrabold text-slate-800"><span id="statItems">0</span> <span class="text-[10px] font-normal text-slate-500">Items</span></p><p class="text-[11px] text-emerald-700 font-semibold"><span id="statQty">0</span> Pcs</p></div>
+        <div class="bg-white p-2.5 rounded-xl shadow-sm border"><p class="text-[10px] text-slate-500 font-medium">Stock Value (18%)</p><p id="statStockWith18" class="text-base font-extrabold text-blue-700">₹0</p><p class="text-[10px] text-slate-500">Net: <span id="statStockNet" class="font-semibold">₹0</span></p></div>
+        <button onclick="switchMainTab('SELL')" class="bg-emerald-50 hover:bg-emerald-100 p-2.5 rounded-xl shadow-sm border border-emerald-200 text-left"><p class="text-[10px] text-emerald-800 font-medium">Total Sell 📋</p><p id="statSellTotal" class="text-base font-extrabold text-emerald-700">₹0</p><p class="text-[10px] text-emerald-800"><span id="statSellQty">0</span> Pcs | +<b id="statSellProfit">₹0</b></p></button>
+      </div>
+
+      <div id="stockActionGrid" class="grid grid-cols-1 gap-2.5">
+        <button id="btnPurBillScan" onclick="openScannerModal()" class="hidden bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold p-3 rounded-xl shadow-sm flex items-center justify-center gap-2"><span class="text-xl">📄</span><div class="text-left"><div class="text-xs sm:text-sm font-extrabold leading-tight">Purchase Bill Scan</div><div class="text-[10px] font-medium opacity-80">Party + Parts Auto Add</div></div></button>
+        <button id="btnPartPhotoScan" onclick="openPartScannerModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold p-3 rounded-xl shadow-sm flex items-center justify-center gap-2"><span class="text-xl">📸</span><div class="text-left"><div class="text-xs sm:text-sm font-extrabold leading-tight">Part Photo Scan</div><div class="text-[10px] font-normal text-indigo-100">Box ki Photo se Rate & Stock Dekhein</div></div></button>
+      </div>
+
+      <div id="profitControlBar" class="hidden bg-white p-2.5 rounded-xl shadow-sm border flex flex-wrap items-center justify-between gap-2">
+        <div class="text-xs font-semibold text-slate-700">📈 Profit % (With 18%):</div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="applyProfitToAll(5)" class="px-2.5 py-1 text-xs font-bold bg-slate-100 border rounded-lg">5%</button>
+          <button onclick="applyProfitToAll(10)" class="px-2.5 py-1 text-xs font-bold bg-slate-100 border rounded-lg">10%</button>
+          <button onclick="applyProfitToAll(15)" class="px-2.5 py-1 text-xs font-bold bg-slate-100 border rounded-lg">15%</button>
+          <button onclick="applyProfitToAll(20)" class="px-2.5 py-1 text-xs font-bold bg-slate-100 border rounded-lg">20%</button>
+          <div class="flex items-center border rounded-lg overflow-hidden bg-slate-50"><input id="globalProfitInput" type="number" min="0" value="15" class="w-11 px-1 py-1 text-xs font-bold text-center bg-transparent focus:outline-none" /><button onclick="applyProfitToAll(Number(document.getElementById('globalProfitInput').value))" class="bg-slate-800 text-white text-[11px] font-bold px-2 py-1">Set</button></div>
+        </div>
+      </div>
+
+      <div class="bg-white p-3 rounded-xl shadow-sm border">
+        <div class="relative"><span class="absolute left-3 top-2.5 text-slate-400">🔍</span><input id="searchInput" type="text" oninput="renderInventory()" placeholder="Search: umke, ecco, part no, rack..." class="w-full pl-9 pr-16 py-2 bg-slate-50 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium" /><button onclick="clearSearch()" id="clearBtn" class="hidden absolute right-2 top-1.5 bg-slate-200 text-slate-700 text-xs px-2 py-1 rounded">Clear</button></div>
+      </div>
+
+      <div id="inventoryContainer" class="space-y-2.5"></div>
+      <div id="emptyState" class="hidden bg-white rounded-xl p-8 text-center border border-dashed"><p class="text-3xl mb-2">📦</p><h3 class="font-bold text-slate-800">Abhi Stock Khali Hai</h3><p class="text-xs text-slate-500 mt-1 mb-4">Owner phone se Purchase Bill scan karein ya Cloud Sync connect karein.</p></div>
+      <button id="fabAddPart" onclick="openPartModal()" class="hidden fixed bottom-20 right-4 bg-slate-900 text-white px-4 py-2.5 rounded-full shadow-lg font-semibold text-xs flex items-center gap-1 z-30"><span>➕</span> Add Part</button>
+    </section>
+
+    <!-- TAB 2: PURCHASE -->
+    <section id="tabPurchase" class="hidden space-y-3">
+      <div id="purPeriodBar" class="bg-white p-2.5 rounded-xl border shadow-sm space-y-2 text-xs"></div>
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-white p-3 rounded-xl border shadow-sm"><p class="text-[11px] text-slate-500">Purchase (<span id="purPeriodLabel">All</span>)</p><p id="purTotalAmt" class="text-lg font-extrabold text-slate-900">₹0</p><p class="text-[11px] text-slate-500"><span id="purBillCount">0</span> Bills | Paid: <b id="purPeriodPaid" class="text-emerald-700">₹0</b></p></div>
+        <div class="bg-red-50 p-3 rounded-xl border border-red-200 shadow-sm"><p class="text-[11px] text-red-700 font-medium">Suppliers Dena Baki</p><p id="purTotalDue" class="text-lg font-extrabold text-red-700">₹0</p><p class="text-[11px] text-red-600">Total Udhar Payable</p></div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openScannerModal()" class="flex-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-2.5 rounded-xl shadow-sm text-xs sm:text-sm">📄 Purchase Bill Scan</button>
+        <button onclick="exportPeriodCsv('PUR')" class="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-2.5 rounded-xl text-xs whitespace-nowrap">📊 CA Excel</button>
+      </div>
+      <input id="purchaseSearchInput" type="text" oninput="renderPurchasesTab()" placeholder="🔍 Supplier, Bill No. ya Date (e.g. 07/07/2026)..." class="w-full bg-white border rounded-xl px-3 py-2 text-xs" />
+      <div id="purchasesListContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 3: SELL -->
+    <section id="tabSell" class="hidden space-y-3">
+      <div id="sellPeriodBar" class="bg-white p-2.5 rounded-xl border shadow-sm space-y-2 text-xs"></div>
+      <div id="sellSummaryCards" class="grid grid-cols-2 gap-2">
+        <div class="bg-white p-2.5 rounded-xl border shadow-sm"><p class="text-[10px] text-slate-500">Sell (<span id="sellPeriodLabel">All</span>)</p><p id="sellTabTotal" class="text-base font-extrabold text-emerald-700">₹0</p><p class="text-[10px] text-slate-500"><span id="sellTabCount">0</span> Bills | <span id="sellTabPcs">0</span> Pcs</p></div>
+        <div class="bg-blue-50 p-2.5 rounded-xl border border-blue-200 shadow-sm"><p class="text-[10px] text-blue-800 font-semibold">1% Composition Tax (CMP-08)</p><p id="sellTabTax" class="text-base font-extrabold text-blue-700">₹0</p><p class="text-[10px] text-blue-700">CGST 0.5%: <b id="sellTabCgst">₹0</b> | SGST: <b id="sellTabSgst">₹0</b></p></div>
+        <div class="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200 shadow-sm"><p class="text-[10px] text-emerald-800">Net Profit (1% Tax Baad)</p><p id="sellTabProfit" class="text-base font-extrabold text-emerald-700">₹0</p><p class="text-[10px] text-emerald-700">Gross: <b id="sellTabGrossProfit">₹0</b></p></div>
+        <div class="bg-amber-50 p-2.5 rounded-xl border border-amber-200 shadow-sm"><p class="text-[10px] text-amber-900">Lena Baki (Udhar)</p><p id="sellTabDue" class="text-base font-extrabold text-amber-800">₹0</p><p class="text-[10px] text-amber-700">Total Customers se</p></div>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="openSellBillModal()" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow-sm text-xs sm:text-sm">🧾 + Naya Sell Bill</button>
+        <button id="btnSellExportCsv" onclick="exportPeriodCsv('SELL')" class="bg-slate-800 hover:bg-slate-700 text-white font-bold px-3 py-2.5 rounded-xl text-xs whitespace-nowrap">📊 CMP-08 Excel</button>
+      </div>
+      <input id="sellSearchInput" type="text" oninput="renderSellTab()" placeholder="🔍 Customer, Bill No. ya Date (e.g. 17/12/2026)..." class="w-full bg-white border rounded-xl px-3 py-2 text-xs" />
+      <div id="sellBillsContainer" class="space-y-2.5"></div>
+    </section>
+
+    <!-- TAB 4: PARTIES -->
+    <section id="tabParties" class="hidden space-y-3">
+      <div class="grid grid-cols-2 gap-2.5">
+        <div class="bg-red-50 p-3 rounded-xl border border-red-200"><p class="text-[11px] text-red-700 font-semibold">Dena Hai (Suppliers)</p><p id="partyTotalPayable" class="text-lg font-extrabold text-red-700">₹0</p></div>
+        <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200"><p class="text-[11px] text-emerald-700 font-semibold">Lena Hai (Customers)</p><p id="partyTotalReceivable" class="text-lg font-extrabold text-emerald-700">₹0</p></div>
+      </div>
+      <button onclick="openScannerModal()" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-3 rounded-xl shadow-sm text-xs sm:text-sm">📸 Bill Photo / PDF Scan (Party Details + Stock Auto Add)</button>
+      <div class="flex gap-2">
+        <button onclick="setPartyFilter('ALL')" id="pfAll" class="flex-1 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white">Sabhi</button>
+        <button onclick="setPartyFilter('SUPPLIER')" id="pfSup" class="flex-1 py-2 rounded-xl text-xs font-bold bg-white border text-slate-700">Suppliers</button>
+        <button onclick="setPartyFilter('CUSTOMER')" id="pfCus" class="flex-1 py-2 rounded-xl text-xs font-bold bg-white border text-slate-700">Customers</button>
+        <button onclick="openAddPartyModal()" class="px-3 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">+ Party</button>
+      </div>
+      <input id="partySearchInput" type="text" oninput="renderPartiesTab()" placeholder="🔍 Party ka naam, mobile ya GSTIN..." class="w-full bg-white border rounded-xl px-3 py-2 text-xs" />
+      <div id="partiesListContainer" class="space-y-2.5"></div>
+    </section>
+
+  </main>
+
+  <!-- OWNER PIN MODAL -->
+  <div id="ownerPinModal" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2"><h2 id="opTitle" class="font-bold text-base">👑 Owner Control</h2><button onclick="document.getElementById('ownerPinModal').classList.add('hidden')" class="text-slate-400 text-xl">&times;</button></div>
+      <div id="opUnlockView" class="space-y-2.5 text-xs">
+        <p class="text-slate-600">Owner Mode kholne ke liye <b>Owner PIN</b> daalein (Default: <code>1234</code>):</p>
+        <input id="opPinInput" type="number" placeholder="PIN daalein..." class="w-full border-2 border-amber-400 rounded-lg p-2 text-center text-base font-extrabold tracking-widest" />
+        <button onclick="unlockOwnerWithPin()" class="w-full bg-amber-500 text-slate-950 font-bold py-2.5 rounded-xl text-sm">🔓 Unlock Owner Mode</button>
+      </div>
+      <div id="opLockedView" class="hidden space-y-2.5 text-xs">
+        <p class="text-emerald-700 font-bold bg-emerald-50 p-2 rounded-lg border border-emerald-200">✅ Abhi aap Owner Mode mein hain.</p>
+        <button onclick="lockToStaffMode()" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl text-sm">🔒 Staff Mode mein Lock Karein</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BILL OF SUPPLY RECEIPT MODAL -->
+  <div id="billReceiptModal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[95vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-blue-900 text-white flex justify-between items-center"><div><h2 class="font-bold text-sm sm:text-base">🧾 Bill of Supply (Photo / PDF / Print)</h2><p id="brSubtitle" class="text-[11px] text-blue-200"></p></div><button onclick="closeBillReceiptModal()" class="text-blue-200 text-2xl leading-none">&times;</button></div>
+      <div class="p-3 overflow-y-auto bg-slate-200 flex-1 flex justify-center"><img id="brImagePreview" src="" alt="Bill" class="w-full max-w-md rounded-lg shadow-lg border bg-white object-contain" /></div>
+      <div class="p-3 bg-white border-t space-y-2">
+        <div class="grid grid-cols-3 gap-2">
+          <button onclick="shareBillPhoto()" class="bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs">📤 Share Photo</button>
+          <button onclick="downloadBillPhoto()" class="bg-blue-600 text-white font-bold py-2.5 rounded-xl text-xs">⬇️ Save Photo</button>
+          <button onclick="printActiveSellBill()" class="bg-slate-900 text-white font-bold py-2.5 rounded-xl text-xs">🖨️ Print / PDF</button>
+        </div>
+        <button onclick="shareSellBillWhatsApp(activeReceiptBillId)" class="w-full bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold py-2 rounded-xl text-xs">📲 WhatsApp Text Slip Bhejein</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PART HISTORY MODAL -->
+  <div id="partHistoryModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center"><div><h2 class="font-bold text-sm">📜 Purchase History & Rate Compare</h2><p id="phPartName" class="text-[11px] text-amber-300 font-bold truncate"></p></div><button onclick="document.getElementById('partHistoryModal').classList.add('hidden')" class="text-slate-300 text-2xl leading-none">&times;</button></div>
+      <div id="phBody" class="p-4 overflow-y-auto space-y-2.5 flex-1 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- PART PHOTO SCANNER -->
+  <div id="partScannerModal" class="hidden fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-indigo-700 text-white flex justify-between items-center"><div><h2 class="font-bold text-base">📸 Part Photo Scanner</h2><p class="text-[11px] text-indigo-100">Box se Stock aur Sell Rate dekhein</p></div><button onclick="closePartScannerModal()" class="text-indigo-200 text-2xl leading-none">&times;</button></div>
+      <div class="p-4 overflow-y-auto space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <label class="border-2 border-indigo-500 bg-indigo-50 rounded-xl p-3.5 text-center cursor-pointer block"><input type="file" accept="image/*" capture="environment" class="hidden" onchange="handlePartPhotoScan(event)" /><div class="text-2xl mb-1">📷</div><div class="font-bold text-xs text-indigo-900">Camera Kholein</div></label>
+          <label class="border-2 border-dashed border-slate-300 bg-slate-50 rounded-xl p-3.5 text-center cursor-pointer block"><input type="file" accept="image/*" class="hidden" onchange="handlePartPhotoScan(event)" /><div class="text-2xl mb-1">🖼️</div><div class="font-bold text-xs text-slate-800">Gallery Se Chunein</div></label>
+        </div>
+        <div id="partScanPreviewBox" class="hidden flex items-center gap-3 bg-slate-50 p-2.5 rounded-xl border">
+          <img id="partScanThumb" src="" alt="Part" class="w-16 h-16 object-cover rounded-lg border bg-white" />
+          <div class="flex-1 text-xs">
+            <div id="partScanLoading" class="hidden flex items-center gap-2 text-indigo-700 font-bold"><div class="animate-spin rounded-full h-4 w-4 border-2 border-indigo-600 border-t-transparent"></div><span id="partScanLoadingText">AI Box padh raha hai...</span></div>
+            <div id="partScanDetectedInfo" class="hidden space-y-0.5"><p class="font-bold">Part No: <span id="detPartNo" class="font-mono text-indigo-700">-</span></p><p class="truncate">Name: <b id="detName">-</b></p><p id="detMrpWrap" class="hidden">MRP: <b id="detMrp">₹0</b></p></div>
+          </div>
+        </div>
+        <div id="partScanError" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-lg"></div>
+        <div id="partScanResults" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STOCK AUDIT MODAL -->
+  <div id="auditModal" class="hidden fixed inset-0 bg-black/70 z-40 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-blue-900 text-white flex justify-between items-center"><div><h2 class="font-bold text-base">📋 Dukaan Stock Audit</h2><p class="text-[11px] text-blue-200">Checked: <b id="auditProgressText">0 / 0</b></p></div><button onclick="closeAuditModal()" class="text-blue-200 text-2xl leading-none">&times;</button></div>
+      <div class="p-3 bg-slate-100 border-b space-y-2">
+        <div class="flex gap-1.5">
+          <input id="auditSearchInput" type="text" oninput="onAuditTextSearch()" placeholder="Search ya 📸 Scan karein..." class="flex-1 bg-white border rounded-lg px-3 py-1.5 text-xs" />
+          <label class="bg-indigo-600 text-white px-2.5 py-1.5 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 whitespace-nowrap"><input type="file" accept="image/*" capture="environment" class="hidden" onchange="handleAuditPhotoScan(event)" /><span>📸</span> Scan</label>
+          <button onclick="setAuditFilter('PENDING')" id="tabAuditPending" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white">Baki</button>
+          <button onclick="setAuditFilter('ALL')" id="tabAuditAll" class="px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border">Sabhi</button>
+        </div>
+        <div id="auditScanStatus" class="hidden bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 text-xs flex justify-between items-center"><span id="auditScanStatusText" class="text-indigo-900 font-semibold"></span><button onclick="clearAuditScan()" class="text-indigo-700 font-bold underline text-[11px]">Clear</button></div>
+        <div id="auditUndoBox" class="hidden bg-amber-50 border border-amber-300 rounded-lg px-2.5 py-1.5 text-xs flex justify-between items-center"><span id="auditUndoText" class="text-amber-900 font-semibold truncate pr-2"></span><button onclick="undoLastDelete()" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded whitespace-nowrap">↩️ Undo</button></div>
+      </div>
+      <div id="auditListBody" class="p-3 overflow-y-auto space-y-2 flex-1 bg-slate-50"></div>
+      <div class="p-2.5 bg-white border-t flex justify-between items-center gap-2 text-xs">
+        <button onclick="resetAuditMarks()" class="text-slate-500 underline">Reset Ticks</button>
+        <button onclick="addNewFromAuditText('')" class="bg-blue-100 text-blue-800 font-bold px-2.5 py-1.5 rounded-lg">➕ Add</button>
+        <button onclick="askDeleteAllPendingAudit()" class="bg-red-100 hover:bg-red-200 text-red-700 font-bold px-2.5 py-1.5 rounded-lg">🗑️ Baki Sab Delete</button>
+        <button onclick="closeAuditModal()" class="bg-slate-900 text-white font-bold px-3 py-1.5 rounded-lg">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PURCHASE BILL SCANNER -->
+  <div id="scannerModal" class="hidden fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-3xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center"><h2 class="font-bold text-base">📄 Bill Scan (Party Details + Stock)</h2><button onclick="closeScannerModal()" class="text-slate-300 text-xl leading-none">&times;</button></div>
+      <div class="p-4 overflow-y-auto space-y-3">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <label class="border-2 border-dashed border-amber-400 bg-amber-50 rounded-xl p-4 text-center cursor-pointer block"><input type="file" id="billFileInput" accept="image/*,application/pdf" multiple class="hidden" onchange="handleRealBillUpload(event)" /><div class="text-2xl mb-1">📸 / 📄</div><div class="font-bold text-sm text-slate-800">Bill Photo / PDF Upload Karein</div><div class="text-[11px] text-slate-600">Party Details + Parts Auto Scan</div></label>
+          <button onclick="loadSampleBillPreview()" class="border-2 border-slate-300 bg-slate-50 rounded-xl p-4 text-center"><div class="text-2xl mb-1">⚡</div><div class="font-bold text-sm text-slate-800">Demo Bill Test Karein</div><div class="text-[11px] text-slate-600">Shri Neminath Marine Spares</div></button>
+        </div>
+
+        <div id="scanLoading" class="hidden py-6 text-center"><div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-amber-500 border-t-transparent"></div><p id="scanLoadingText" class="text-sm font-semibold text-slate-700 mt-2">AI Bill padh raha hai...</p></div>
+        <div id="scanError" class="hidden bg-red-50 border border-red-200 text-red-700 text-xs p-3 rounded-lg"></div>
+
+        <div id="previewSection" class="hidden space-y-3">
+          <div class="bg-amber-50 border border-amber-300 rounded-xl p-3 space-y-2 text-xs">
+            <div class="flex justify-between items-center"><span class="font-bold text-amber-950">🏢 Supplier Party Details</span><span id="usedModelBadge" class="text-[10px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded font-semibold"></span></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div><label class="text-[11px] font-semibold text-slate-700">Supplier Party *</label><select id="purPartySelect" onchange="onPurPartySelectChange()" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white font-bold text-xs"></select><input id="purNewSupplierName" type="text" placeholder="Naya Supplier Name..." class="hidden w-full border rounded-lg p-1.5 mt-1 bg-white font-bold uppercase text-xs" /></div>
+              <div class="grid grid-cols-2 gap-2"><div><label class="text-[11px] font-semibold">Mobile</label><input id="purSupplierPhone" type="tel" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white" /></div><div><label class="text-[11px] font-semibold">GSTIN</label><input id="purSupplierGstin" type="text" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white uppercase font-mono text-[11px]" /></div></div>
+            </div>
+            <div><label class="text-[11px] font-semibold">Address</label><input id="purSupplierAddress" type="text" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white text-xs" /></div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 border-t border-amber-200">
+              <div><label class="text-[11px] font-semibold">Invoice No.</label><input id="purInvoiceNo" type="text" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white uppercase font-mono" /></div>
+              <div><label class="text-[11px] font-semibold">Bill Date</label><input id="purBillDate" type="text" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white font-bold" /></div>
+              <div><label class="text-[11px] font-semibold">Total Bill (₹)</label><input id="purGrandTotal" type="number" step="0.01" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white font-extrabold" /></div>
+              <div><div class="flex justify-between items-center"><label class="text-[11px] font-semibold text-emerald-800">Paid (₹)</label><button type="button" onclick="document.getElementById('purPaidAmount').value=document.getElementById('purGrandTotal').value" class="text-[10px] bg-emerald-600 text-white px-1.5 rounded font-bold">Full Paid</button></div><input id="purPaidAmount" type="number" step="0.01" value="0" class="w-full border border-emerald-400 rounded-lg p-1.5 mt-0.5 bg-white font-bold text-emerald-700" /></div>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-emerald-800">✅ 18% GST Bill (Rate Bina GST + 18% GST)</span>
+            <div class="flex items-center gap-2"><span>C.D.%: <input id="previewCdInput" type="number" step="0.5" min="0" value="0" oninput="recalculatePendingCd()" class="w-11 border rounded px-1 py-0.5 text-center font-bold bg-white" /></span><span>Profit%: <input id="previewProfitInput" type="number" value="15" oninput="applyProfitToPreview(this.value)" class="w-11 border rounded px-1 py-0.5 text-center font-bold bg-white" /></span><b class="text-blue-800">(<span id="previewCount">0</span>)</b></div>
+          </div>
+
+          <div class="overflow-x-auto border rounded-lg max-h-60">
+            <table class="w-full text-xs text-left min-w-[640px]">
+              <thead class="bg-slate-100 text-slate-700 sticky top-0"><tr><th class="p-2">Part Name</th><th class="p-2">Part No</th><th class="p-2 w-12">Qty</th><th class="p-2 w-20">Net Cost</th><th class="p-2 w-20">With 18%</th><th class="p-2 w-14">Profit%</th><th class="p-2 w-16">Sell</th><th class="p-2 w-14">Rack</th><th class="p-2 w-6"></th></tr></thead>
+              <tbody id="previewTableBody" class="divide-y"></tbody>
+            </table>
+          </div>
+          <button onclick="savePreviewToStock()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-xl shadow">✅ Confirm Party + Stock Save Karein</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MULTI-ITEM SELL BILL BUILDER -->
+  <div id="sellBillModal" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[94vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-emerald-800 text-white flex justify-between items-center"><h2 class="font-bold text-base">🧾 Naya Party-Wise Sell Bill</h2><button onclick="closeSellBillModal()" class="text-emerald-200 text-2xl leading-none">&times;</button></div>
+      <div class="p-4 overflow-y-auto space-y-3 flex-1 text-xs">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-2">
+          <div class="flex justify-between items-center"><label class="font-bold text-emerald-900">👤 Customer Party:</label><button onclick="openAddPartyModal('CUSTOMER', true)" class="text-[11px] bg-emerald-700 text-white px-2 py-0.5 rounded font-bold">+ New Customer</button></div>
+          <div class="grid grid-cols-3 gap-2"><select id="sellBillPartySelect" class="col-span-2 border rounded-lg p-2 bg-white font-bold text-xs sm:text-sm"></select><input id="sbDate" type="text" placeholder="DD/MM/YYYY" class="border rounded-lg p-2 bg-white font-bold text-center text-xs" /></div>
+        </div>
+        <div class="space-y-1.5"><label class="font-bold text-slate-700">🔍 Stock se Part Jodein:</label><input id="sellBillPartSearch" type="text" oninput="renderSellBillSearchSuggestions()" placeholder="umke, ecco ya Part No..." class="w-full border-2 border-emerald-400 rounded-lg p-2 text-sm focus:outline-none" /><div id="sellBillSuggestions" class="max-h-36 overflow-y-auto border rounded-lg divide-y bg-white hidden"></div></div>
+        <div class="space-y-1.5"><p class="font-bold text-slate-700">Bill Items (<span id="sellCartCount">0</span>):</p><div id="sellCartBody" class="space-y-2"></div></div>
+        <div class="bg-slate-100 rounded-xl p-3 space-y-2 border">
+          <div class="flex justify-between items-center text-sm font-extrabold"><span>Total Bill: <span id="sbGrandTotal" class="text-emerald-700">₹0</span></span><span class="text-xs text-slate-600">Profit: <b id="sbTotalProfit" class="text-emerald-700">₹0</b></span></div>
+          <div class="grid grid-cols-2 gap-2 items-center pt-1"><div><label class="text-[11px] font-semibold">Jama Mila (₹):</label><input id="sbPaidAmount" type="number" min="0" oninput="updateSellBillDue()" class="w-full border rounded-lg p-1.5 bg-white font-bold text-sm text-emerald-700" /></div><div><p class="text-[11px] font-semibold">Udhar / Baki:</p><p id="sbDueAmount" class="text-base font-extrabold text-red-600">₹0</p></div></div>
+          <div class="flex gap-2 pt-1"><button type="button" onclick="setSellBillPaidMode('FULL')" class="flex-1 bg-white border rounded-lg py-1 font-bold text-emerald-700">💵 Full Cash</button><button type="button" onclick="setSellBillPaidMode('UDHAR')" class="flex-1 bg-white border rounded-lg py-1 font-bold text-red-600">📝 Pura Udhar</button></div>
+        </div>
+      </div>
+      <div class="p-3 border-t bg-white"><button onclick="saveSellBill()" class="w-full bg-emerald-600 text-white font-bold py-3 rounded-xl shadow text-sm">✅ Confirm Sell Bill & Bill Photo</button></div>
+    </div>
+  </div>
+
+  <!-- QUICK SINGLE SELL -->
+  <div id="sellModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2"><h2 class="font-bold text-base text-emerald-800">💰 Quick Part Sell</h2><button onclick="closeSellModal()" class="text-slate-400 text-xl">&times;</button></div>
+      <input type="hidden" id="sellPartId" />
+      <div class="space-y-2.5 text-sm">
+        <div class="bg-slate-50 p-2.5 rounded-lg border"><p id="sPartName" class="font-bold text-xs"></p><p class="text-xs text-slate-600 mt-1">Available: <b id="sAvailQty">0</b> | With 18%: <b id="sCost18">₹0</b></p></div>
+        <div class="grid grid-cols-3 gap-2"><div class="col-span-2"><label class="text-xs font-semibold">Customer Party</label><select id="sPartySelect" class="w-full border rounded-lg p-2 mt-0.5 text-xs font-bold bg-white"></select></div><div><label class="text-xs font-semibold">Date</label><input id="sDate" type="text" class="w-full border rounded-lg p-2 mt-0.5 text-xs font-bold text-center" /></div></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="text-xs font-semibold">Sell Qty</label><input id="sQty" type="number" min="1" value="1" oninput="updateSellSummary()" class="w-full border rounded-lg p-2 mt-0.5 font-bold" /></div><div><label class="text-xs font-semibold">Sell Price (₹)</label><input id="sPrice" type="number" oninput="updateSellSummary()" class="w-full border rounded-lg p-2 mt-0.5 font-bold text-emerald-700" /></div></div>
+        <div class="grid grid-cols-2 gap-2 items-center bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-xs"><div><span>Total: <b id="sTotalAmt" class="text-sm text-emerald-800">₹0</b></span><br/><span>Profit: <b id="sProfitAmt" class="text-emerald-700">₹0</b></span></div><div><label class="text-[10px] font-semibold">Jama / Cash (₹)</label><input id="sPaidAmt" type="number" min="0" class="w-full border rounded p-1 bg-white font-bold text-emerald-800" /></div></div>
+      </div>
+      <button onclick="confirmQuickSale()" class="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl shadow">✅ Confirm Sale & Bill Photo</button>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT PART -->
+  <div id="partModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2"><h2 id="partModalTitle" class="font-bold text-base">➕ Naya Part Add</h2><button onclick="closePartModal()" class="text-slate-400 text-xl">&times;</button></div>
+      <input type="hidden" id="editPartId" value="" />
+      <div id="mMrpHint" class="hidden bg-indigo-50 border border-indigo-200 text-indigo-800 text-xs font-semibold px-3 py-1.5 rounded-lg">📦 Box MRP: <b id="mMrpHintVal">₹0</b></div>
+      <div class="space-y-2.5 text-sm">
+        <div><label class="text-xs font-semibold">Product Name *</label><input id="mName" type="text" class="w-full border rounded-lg p-2 mt-0.5 uppercase" /></div>
+        <div class="grid grid-cols-3 gap-2"><div><label class="text-xs font-semibold">Part No</label><input id="mPartNo" type="text" class="w-full border rounded-lg p-2 mt-0.5 uppercase text-xs font-mono" /></div><div><label class="text-xs font-semibold">Rack</label><input id="mRack" type="text" class="w-full border rounded-lg p-2 mt-0.5 uppercase text-xs" /></div><div><label class="text-xs font-semibold">Qty</label><input id="mQty" type="number" min="0" value="1" class="w-full border rounded-lg p-2 mt-0.5 font-bold text-center" /></div></div>
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 space-y-2"><p class="text-[11px] font-bold text-blue-900">💰 Purchase Price (Kisi 1 box mein likhein):</p><div class="grid grid-cols-2 gap-2"><div><label class="text-[11px] font-semibold">Net Cost (Bina GST)</label><input id="mCost" type="number" step="0.01" oninput="onModalNetCostInput()" class="w-full border rounded-lg p-2 mt-0.5 bg-white font-bold" /></div><div><label class="text-[11px] font-semibold text-blue-800">With 18% GST</label><input id="mCostWith18" type="number" step="0.01" oninput="onModalWith18Input()" class="w-full border border-blue-300 rounded-lg p-2 mt-0.5 bg-white font-bold text-blue-700" /></div></div></div>
+        <div class="bg-slate-50 border rounded-xl p-2.5 space-y-2"><div class="grid grid-cols-2 gap-2"><div><label class="text-xs font-semibold">Profit %</label><input id="mProfitPct" type="number" step="0.5" value="15" oninput="onModalProfitInput()" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white font-bold text-amber-700" /></div><div><label class="text-xs font-semibold">Sell Price (₹)</label><input id="mSell" type="number" oninput="onModalSellInput()" class="w-full border rounded-lg p-1.5 mt-0.5 bg-white font-bold text-emerald-700" /></div></div><div class="flex gap-1.5"><button type="button" onclick="setModalProfit(5)" class="px-2.5 py-0.5 text-xs bg-white border rounded font-semibold">5%</button><button type="button" onclick="setModalProfit(10)" class="px-2.5 py-0.5 text-xs bg-white border rounded font-semibold">10%</button><button type="button" onclick="setModalProfit(15)" class="px-2.5 py-0.5 text-xs bg-white border rounded font-semibold">15%</button><button type="button" onclick="setModalProfit(20)" class="px-2.5 py-0.5 text-xs bg-white border rounded font-semibold">20%</button></div></div>
+      </div>
+      <button onclick="savePartModal()" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl">✅ Save Part</button>
+    </div>
+  </div>
+
+  <!-- ADD / EDIT PARTY -->
+  <div id="addPartyModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2"><h2 id="apModalTitle" class="font-bold text-base">👤 Nayi Party Add</h2><button onclick="closeAddPartyModal()" class="text-slate-400 text-xl">&times;</button></div>
+      <input type="hidden" id="apEditId" value="" />
+      <div class="space-y-2.5 text-sm">
+        <div><label class="text-xs font-semibold">Party Type *</label><select id="apType" class="w-full border rounded-lg p-2 mt-0.5 bg-white font-bold"><option value="CUSTOMER">Customer / Mechanic</option><option value="SUPPLIER">Supplier</option></select></div>
+        <div><label class="text-xs font-semibold">Party Name *</label><input id="apName" type="text" class="w-full border rounded-lg p-2 mt-0.5 uppercase" /></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="text-xs font-semibold">Mobile</label><input id="apPhone" type="tel" class="w-full border rounded-lg p-2 mt-0.5" /></div><div><label class="text-xs font-semibold">GSTIN</label><input id="apGstin" type="text" class="w-full border rounded-lg p-2 mt-0.5 uppercase text-xs font-mono" /></div></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="text-xs font-semibold">Address</label><input id="apAddress" type="text" class="w-full border rounded-lg p-2 mt-0.5 text-xs" /></div><div><label class="text-xs font-semibold">Opening Baki (₹)</label><input id="apOpen" type="number" value="0" class="w-full border rounded-lg p-2 mt-0.5" /></div></div>
+      </div>
+      <button onclick="saveNewParty()" class="w-full bg-blue-600 text-white font-bold py-2.5 rounded-xl">✅ Save Party</button>
+    </div>
+  </div>
+
+  <!-- PARTY LEDGER -->
+  <div id="partyLedgerModal" class="hidden fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-2 sm:p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center">
+        <div class="flex-1 min-w-0 pr-2"><h2 id="plName" class="font-bold text-sm truncate">PARTY</h2><p id="plMeta" class="text-[11px] text-slate-300 truncate"></p><p id="plExtra" class="text-[10px] text-slate-400 truncate"></p></div>
+        <div class="flex items-center gap-2"><button onclick="editActiveParty()" class="bg-slate-800 px-2 py-1 rounded text-xs">✏️</button><button onclick="closePartyLedger()" class="text-slate-300 text-2xl leading-none">&times;</button></div>
+      </div>
+      <div class="p-4 overflow-y-auto space-y-3 flex-1 text-xs">
+        <div class="grid grid-cols-3 gap-2 text-center bg-slate-50 p-2.5 rounded-xl border"><div><p class="text-[10px] text-slate-500">Kul Bills</p><p id="plBills" class="font-extrabold text-sm">₹0</p></div><div><p class="text-[10px] text-slate-500">Paid/Jama</p><p id="plPaid" class="font-extrabold text-emerald-700 text-sm">₹0</p></div><div><p id="plBalLabel" class="text-[10px] text-slate-500">Baki</p><p id="plBalance" class="font-extrabold text-red-600 text-sm">₹0</p></div></div>
+        <div id="plActionBtns" class="grid grid-cols-3 gap-2"></div>
+        <div id="plHistoryBody" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PAYMENT ENTRY -->
+  <div id="paymentModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl">
+      <div class="flex justify-between items-center border-b pb-2"><h2 id="pmTitle" class="font-bold text-base">💸 Payment</h2><button onclick="closePaymentModal()" class="text-slate-400 text-xl">&times;</button></div>
+      <div class="space-y-2.5 text-sm">
+        <div><label class="text-xs font-semibold text-slate-600">Kis Bill ka Payment hai? (Optional)</label><select id="pmBillSelect" onchange="onPmBillSelectChange()" class="w-full border rounded-lg p-2 mt-0.5 bg-white text-xs font-bold"></select></div>
+        <div><label class="text-xs font-semibold">Amount (₹) *</label><input id="pmAmount" type="number" min="1" class="w-full border rounded-lg p-2 mt-0.5 font-bold text-lg" /></div>
+        <div class="grid grid-cols-2 gap-2"><div><label class="text-xs font-semibold">Mode</label><select id="pmMode" class="w-full border rounded-lg p-2 mt-0.5 bg-white text-xs font-bold"><option>Cash</option><option>UPI / GPay</option><option>Bank</option><option>Cheque</option></select></div><div><label class="text-xs font-semibold">Date</label><input id="pmDate" type="text" class="w-full border rounded-lg p-2 mt-0.5 text-xs" /></div></div>
+        <div><label class="text-xs font-semibold">Note / Bill No. (e.g. GT/855)</label><input id="pmNote" type="text" placeholder="Bill No. likhne par wo bill Paid hoga" class="w-full border rounded-lg p-2 mt-0.5 text-xs" /></div>
+      </div>
+      <button onclick="savePaymentEntry()" class="w-full bg-blue-600 text-white font-bold py-2.5 rounded-xl">✅ Save Payment</button>
+    </div>
+  </div>
+
+  <!-- BILL DETAIL -->
+  <div id="billDetailModal" class="hidden fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-slate-900 text-white flex justify-between items-center"><h2 id="bdTitle" class="font-bold text-sm">Bill Details</h2><button onclick="document.getElementById('billDetailModal').classList.add('hidden')" class="text-slate-300 text-xl">&times;</button></div>
+      <div id="bdBody" class="p-4 overflow-y-auto space-y-2 flex-1 text-xs"></div>
+      <div id="bdFooter" class="p-3 border-t bg-slate-50 flex gap-2"></div>
+    </div>
+  </div>
+
+  <!-- LOW / 0 STOCK MODAL -->
+  <div id="lowStockModal" class="hidden fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-4 py-3 bg-red-700 text-white flex justify-between items-center"><h2 class="font-bold text-base">🔔 Low & 0 Stock Parts</h2><button onclick="closeLowStockModal()" class="text-red-200 text-xl">&times;</button></div>
+      <div id="lowStockListBody" class="p-4 overflow-y-auto space-y-2 flex-1 text-xs"></div>
+      <div class="p-3 border-t bg-slate-50"><button onclick="copyLowStockForWhatsApp()" class="w-full bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs">📲 WhatsApp Order List Copy</button></div>
+    </div>
+  </div>
+
+  <!-- SETTINGS, CLOUD SYNC & OWNER CONTROLS -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl max-w-md w-full p-4 space-y-3 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div class="flex justify-between items-center border-b pb-2"><h2 class="font-bold text-base">⚙️ Settings & 4-Phone Sync</h2><button onclick="closeSettings()" class="text-slate-400 text-xl">&times;</button></div>
+
+      <!-- OWNER / STAFF PERMISSIONS -->
+      <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 space-y-2 text-xs">
+        <div class="flex justify-between items-center"><span class="font-bold text-amber-950">👑 Role: <span id="setRoleLabel">Staff</span></span><button onclick="openOwnerPinModal()" class="bg-slate-900 text-white px-2.5 py-1 rounded-lg font-bold text-[11px]">Switch / PIN</button></div>
+        <div id="ownerPermControls" class="hidden space-y-2 pt-1 border-t border-amber-200">
+          <div class="flex items-center gap-2"><span>Owner PIN:</span><input id="cfgOwnerPin" type="number" class="w-20 border rounded px-2 py-1 bg-white font-bold text-center" /><button onclick="saveOwnerConfig()" class="bg-amber-500 text-slate-950 font-bold px-2.5 py-1 rounded-lg">Save</button></div>
+          <label class="flex items-center gap-2 font-semibold"><input id="cfgStaffSell" type="checkbox" onchange="saveOwnerConfig()" class="w-4 h-4" /> Baaki 3 phones ko Sell (Bikri) karne dein</label>
+          <label class="flex items-center gap-2 font-semibold"><input id="cfgStaffCost" type="checkbox" onchange="saveOwnerConfig()" class="w-4 h-4" /> Baaki 3 phones ko Kharid Rate / Profit dikhayein</label>
+        </div>
+      </div>
+
+      <!-- CLOUD SYNC (SUPABASE) -->
+      <div id="cloudSyncBox" class="bg-emerald-50 border border-emerald-200 rounded-xl p-2.5 space-y-2 text-xs">
+        <p class="font-bold text-emerald-950">☁️ 4-Phone Live Sync (Supabase): <b id="sbBadgeStatus">Disconnected</b></p>
+        <div id="sbOwnerInputs" class="hidden space-y-1.5">
+          <input id="sbUrlInput" type="text" placeholder="Project URL (https://xxx.supabase.co)" class="w-full border rounded-lg p-1.5 bg-white text-xs" />
+          <input id="sbKeyInput" type="text" placeholder="Publishable / Anon Key (sb_publishable_...)" class="w-full border rounded-lg p-1.5 bg-white text-xs" />
+          <div class="grid grid-cols-2 gap-1.5">
+            <button onclick="saveSupabaseAndConnect()" class="bg-emerald-600 text-white font-bold py-2 rounded-lg">✅ Connect & Sync</button>
+            <button onclick="pushAllLocalToCloud()" class="bg-blue-600 text-white font-bold py-2 rounded-lg">☁️ Purana Data Bhejein</button>
+          </div>
+          <button onclick="copyJoinLinkForPhones()" class="w-full bg-slate-900 text-white font-bold py-2 rounded-lg">📲 Baaki 3 Phones ko Jodne ka Link Copy</button>
+        </div>
+        <button onclick="pullAllFromCloud(true)" class="w-full bg-white border border-emerald-400 text-emerald-800 font-bold py-1.5 rounded-lg">🔄 Abhi Sync / Refresh Karein</button>
+      </div>
+
+      <div class="space-y-2 text-xs"><p class="font-semibold text-sm">Google Gemini API Key (Photo Scan)</p><input id="apiKeyInput" type="text" placeholder="AIzaSy..." class="w-full border rounded-lg p-2 text-sm" /><button onclick="saveApiKey()" class="w-full bg-amber-500 font-bold py-2 rounded-lg text-sm">Save API Key</button></div>
+
+      <div id="ownerBackupSection" class="hidden space-y-2 pt-2 border-t">
+        <p class="font-semibold text-sm">💾 Full Backup</p>
+        <div class="grid grid-cols-2 gap-2"><button onclick="downloadBackupJson()" class="bg-blue-600 text-white text-xs font-bold py-2 rounded-lg">⬇️ Backup Download</button><label class="bg-slate-800 text-white text-xs font-bold py-2 rounded-lg text-center cursor-pointer">⬆️ Restore<input type="file" accept=".json,application/json" class="hidden" onchange="restoreBackupJson(event)" /></label></div>
+        <button onclick="downloadExcelCsv()" class="w-full bg-emerald-600 text-white text-xs font-bold py-2 rounded-lg">📊 Stock Excel (.csv)</button>
+        <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-2 space-y-1.5">
+          <p class="font-bold text-indigo-950 text-[11px]">📲 Offline App Files</p>
+          <div class="grid grid-cols-2 gap-1 text-[11px] font-bold"><button onclick="downloadManifestJson()" class="bg-white border py-1 rounded">1️⃣ manifest.json</button><button onclick="downloadSwJs()" class="bg-white border py-1 rounded">2️⃣ sw.js</button><button onclick="downloadPwaIcon(192)" class="bg-white border py-1 rounded">3️⃣ icon-192</button><button onclick="downloadPwaIcon(512)" class="bg-white border py-1 rounded">4️⃣ icon-512</button></div>
+        </div>
+        <div class="flex justify-between items-center pt-1"><span class="text-xs text-slate-500">Reset All Data:</span><button onclick="clearAllData()" class="text-xs bg-red-100 text-red-700 font-semibold px-3 py-1.5 rounded-lg">Reset All</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM DELETE CONFIRMATION MODAL -->
+  <div id="deleteConfirmModal" style="z-index:60;" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-4 space-y-3 shadow-2xl border-2 border-red-200">
+      <div class="flex items-center gap-2 text-red-700"><span class="text-2xl">⚠️</span><h2 id="dcTitle" class="font-extrabold text-base">Part Delete Karein?</h2></div>
+      <div class="bg-red-50 border border-red-200 rounded-xl p-3 text-xs space-y-1">
+        <p id="dcPartName" class="font-extrabold text-slate-900 text-sm"></p>
+        <p id="dcPartMeta" class="text-slate-600"></p>
+        <p id="dcWarn" class="text-red-700 font-semibold pt-1">Yeh stock list se hat jayega!</p>
+      </div>
+      <div class="grid grid-cols-2 gap-2 pt-1">
+        <button onclick="closeDeleteConfirm()" class="py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs">Cancel</button>
+        <button onclick="executeConfirmedDelete()" class="py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs shadow">🗑️ Haan, Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="printableBillArea" class="hidden bg-white"></div>
+<script>
+  const STORAGE_KEY = 'bharat_auto_traders_v1', SALES_OLD_KEY = 'bat_sales_v1', SALES_KEY = 'bat_sales_bills_v2', PURCHASES_KEY = 'bat_purchases_v1', PARTIES_KEY = 'bat_parties_v1', PAYMENTS_KEY = 'bat_payments_v1', PROFIT_KEY = 'bat_default_profit', API_KEY_STORAGE = 'bat_gemini_api_key';
+  const OWNER_UNLOCK_KEY = 'bat_is_owner', CFG_KEY = 'bat_shop_cfg_v1', SB_URL_KEY = 'bat_sb_url', SB_KEY_KEY = 'bat_sb_key';
+  const AI_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+  const FY_MONTHS = [{m:4,n:'Apr'},{m:5,n:'May'},{m:6,n:'Jun'},{m:7,n:'Jul'},{m:8,n:'Aug'},{m:9,n:'Sep'},{m:10,n:'Oct'},{m:11,n:'Nov'},{m:12,n:'Dec'},{m:1,n:'Jan'},{m:2,n:'Feb'},{m:3,n:'Mar'}];
+
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+
+  // Auto-join from 4-Phone Share Link (?sburl=...&sbkey=...&gkey=...)
+  (function checkJoinParams() {
+    const p = new URLSearchParams(location.search);
+    if (p.get('sburl') && p.get('sbkey')) {
+      localStorage.setItem(SB_URL_KEY, p.get('sburl').trim());
+      localStorage.setItem(SB_KEY_KEY, p.get('sbkey').trim());
+      if (p.get('gkey')) localStorage.setItem(API_KEY_STORAGE, p.get('gkey').trim());
+      if (localStorage.getItem(OWNER_UNLOCK_KEY) !== '1') localStorage.setItem(OWNER_UNLOCK_KEY, '0');
+      history.replaceState({}, '', location.pathname);
+    }
+  })();
+
+  let isOwner = localStorage.getItem(OWNER_UNLOCK_KEY) === '1';
+  let shopConfig = JSON.parse(localStorage.getItem(CFG_KEY) || '{"ownerPin":"1234","staffCanSell":false,"staffSeeCost":false}');
+  let defaultProfitPct = Number(localStorage.getItem(PROFIT_KEY) || 15);
+  document.getElementById('globalProfitInput').value = defaultProfitPct;
+
+  let inventory = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  let parties = JSON.parse(localStorage.getItem(PARTIES_KEY) || '[]');
+  let purchases = JSON.parse(localStorage.getItem(PURCHASES_KEY) || '[]');
+  let salesBills = JSON.parse(localStorage.getItem(SALES_KEY) || '[]');
+  let payments = JSON.parse(localStorage.getItem(PAYMENTS_KEY) || '[]');
+
+  if (!parties.some(p => p.id === 'party_cash')) {
+    parties.unshift({ id: 'party_cash', name: 'WALK-IN CASH CUSTOMER', type: 'CUSTOMER', phone: '', gstin: '', address: '', openingBalance: 0 });
+    localStorage.setItem(PARTIES_KEY, JSON.stringify(parties));
+  }
+
+  function todayStr() { const d = new Date(); return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`; }
+  function parseDMYParts(s) { const m = String(s||'').match(/(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/); if(!m) return null; let y=Number(m[3]); if(y<100)y+=2000; return {d:Number(m[1]), m:Number(m[2]), y}; }
+  function parseDMY(s) { const p=parseDMYParts(s); return p ? new Date(p.y, p.m-1, p.d).getTime() : 0; }
+  function currentFYStart() { const d=new Date(); return (d.getMonth()+1)>=4 ? d.getFullYear() : d.getFullYear()-1; }
+
+  const oldSales = JSON.parse(localStorage.getItem(SALES_OLD_KEY) || '[]');
+  if (oldSales.length > 0 && salesBills.length === 0) {
+    salesBills = oldSales.map(s => ({ id: s.saleId || ('sb_' + Date.now()), billNo: 'OLD-' + String(s.saleId||'').slice(-4), date: s.time || todayStr(), partyId: 'party_cash', partyName: 'WALK-IN CASH CUSTOMER', grandTotal: Number(s.totalSell)||0, paidAmount: Number(s.totalSell)||0, totalProfit: Number(s.profit)||0, items: [{ partId: s.partId, name: s.name, partNo: s.partNo||'', qty: s.qty, unitCost18: s.netCost ? calcWith18(s.netCost) : 0, unitSell: s.unitPrice, total: s.totalSell, profit: s.profit, netCost: s.netCost||0, profitPct: s.profitPct??defaultProfitPct, rack: s.rack||'' }] }));
+    localStorage.setItem(SALES_KEY, JSON.stringify(salesBills));
+  }
+
+  let currentMainTab = 'STOCK', partyFilter = 'ALL', activeLedgerPartyId = null, pendingScanItems = [], auditFilter = 'PENDING', lastPartScanQuery = { partNo: '', name: '', mrp: 0 }, lastAuditScan = null, lastDeletedItems = [], pendingDeleteAction = null, sellCart = [], returnToSellBillOnNewParty = false, forcedSupplierIdForScan = '', activeReceiptBillId = null, activeReceiptBlob = null;
+  let periodState = { PUR: { mode: 'ALL', fy: currentFYStart(), month: new Date().getMonth()+1 }, SELL: { mode: 'ALL', fy: currentFYStart(), month: new Date().getMonth()+1 } };
+  let sbClient = null, sbChannel = null;
+
+  function calcWith18(n) { return +((Number(n) || 0) * 1.18).toFixed(2); }
+  function calcSellPrice(n, p) { return Math.round(calcWith18(n) * (1 + (Number(p) || 0) / 100)); }
+  function formatINR(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
+  function escapeHtml(s) { return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
+  function numberToWordsINR(num) {
+    const n = Math.round(Number(num) || 0); if (n === 0) return 'Rupees Zero Only';
+    const a = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+    const b = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+    const two = x => x < 20 ? a[x] : b[Math.floor(x/10)] + (x%10 ? ' '+a[x%10] : '');
+    const three = x => x < 100 ? two(x) : a[Math.floor(x/100)] + ' Hundred' + (x%100 ? ' '+two(x%100) : '');
+    let r = ''; const cr = Math.floor(n/10000000), lk = Math.floor((n%10000000)/100000), th = Math.floor((n%100000)/1000), rs = n%1000;
+    if (cr) r += three(cr)+' Crore '; if (lk) r += two(lk)+' Lakh '; if (th) r += two(th)+' Thousand '; if (rs) r += three(rs);
+    return 'Rupees ' + r.trim() + ' Only';
+  }
+
+  inventory = inventory.map(it => {
+    const p = it.profitPct === undefined ? defaultProfitPct : it.profitPct, sp = it.profitPct === undefined ? calcSellPrice(it.netCost, p) : it.sellPrice;
+    let hist = Array.isArray(it.supplierHistory) ? it.supplierHistory : [];
+    if (!hist.length && it.lastSupplier) hist = [{ supplier: it.lastSupplier, billNo: it.lastBillNo || '-', date: it.lastBillDate || '-', qty: it.qty, netCost: it.netCost }];
+    return { ...it, qty: Math.max(0, Number(it.qty) || 0), profitPct: p, sellPrice: sp, supplierHistory: hist };
+  });
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory));
+
+  // --- ROLE & OWNER PIN UI ---
+  function applyRoleUI() {
+    const canSell = isOwner || shopConfig.staffCanSell;
+    document.getElementById('roleBadgeBtn').textContent = isOwner ? '👑 Owner' : '🔒 Staff';
+    document.getElementById('roleBadgeBtn').className = isOwner ? 'bg-amber-500 text-slate-950 px-2 py-1.5 rounded-lg text-[11px] font-extrabold' : 'bg-slate-700 text-white px-2 py-1.5 rounded-lg text-[11px] font-bold border border-slate-600';
+    document.getElementById('btnTopAudit').classList.toggle('hidden', !isOwner);
+    document.getElementById('navPURCHASE').classList.toggle('hidden', !isOwner);
+    document.getElementById('navPARTIES').classList.toggle('hidden', !isOwner);
+    document.getElementById('navSELL').classList.toggle('hidden', !canSell);
+    document.getElementById('mainNavBar').classList.toggle('hidden', !isOwner && !canSell);
+    document.getElementById('ownerStatsGrid').classList.toggle('hidden', !isOwner);
+    document.getElementById('btnPurBillScan').classList.toggle('hidden', !isOwner);
+    document.getElementById('stockActionGrid').className = isOwner ? 'grid grid-cols-2 gap-2.5' : 'grid grid-cols-1 gap-2.5';
+    document.getElementById('profitControlBar').classList.toggle('hidden', !isOwner);
+    document.getElementById('fabAddPart').classList.toggle('hidden', !isOwner);
+    document.getElementById('sellSummaryCards').classList.toggle('hidden', !isOwner);
+    document.getElementById('btnSellExportCsv').classList.toggle('hidden', !isOwner);
+    document.getElementById('setRoleLabel').textContent = isOwner ? '👑 Owner (Full Control)' : '🔒 Staff (Sirf Search & Scan)';
+    document.getElementById('ownerPermControls').classList.toggle('hidden', !isOwner);
+    document.getElementById('sbOwnerInputs').classList.toggle('hidden', !isOwner);
+    document.getElementById('ownerBackupSection').classList.toggle('hidden', !isOwner);
+    if (!isOwner && (currentMainTab === 'PURCHASE' || currentMainTab === 'PARTIES' || (currentMainTab === 'SELL' && !canSell))) switchMainTab('STOCK');
+  }
+
+  function openOwnerPinModal() {
+    document.getElementById('opUnlockView').classList.toggle('hidden', isOwner);
+    document.getElementById('opLockedView').classList.toggle('hidden', !isOwner);
+    document.getElementById('opPinInput').value = '';
+    document.getElementById('ownerPinModal').classList.remove('hidden');
+  }
+  function unlockOwnerWithPin() {
+    const pin = document.getElementById('opPinInput').value.trim();
+    if (pin !== String(shopConfig.ownerPin || '1234')) return alert('❌ Galat PIN! (Default: 1234)');
+    isOwner = true; localStorage.setItem(OWNER_UNLOCK_KEY, '1');
+    document.getElementById('ownerPinModal').classList.add('hidden');
+    applyRoleUI(); renderInventory();
+    if (!document.getElementById('settingsModal').classList.contains('hidden')) openSettings();
+  }
+  function lockToStaffMode() {
+    isOwner = false; localStorage.setItem(OWNER_UNLOCK_KEY, '0');
+    document.getElementById('ownerPinModal').classList.add('hidden');
+    applyRoleUI(); renderInventory();
+  }
+  function saveOwnerConfig() {
+    if (!isOwner) return;
+    const pin = document.getElementById('cfgOwnerPin').value.trim() || '1234';
+    shopConfig = { ownerPin: pin, staffCanSell: document.getElementById('cfgStaffSell').checked, staffSeeCost: document.getElementById('cfgStaffCost').checked, defaultProfitPct };
+    localStorage.setItem(CFG_KEY, JSON.stringify(shopConfig));
+    cloudUpsert('cfg', { id: 'cfg_shop', ...shopConfig });
+    applyRoleUI(); renderInventory();
+  }
+
+  // --- SUPABASE 4-PHONE LIVE SYNC ---
+  function setSyncLabel(txt) {
+    document.getElementById('syncStatusText').textContent = txt;
+    document.getElementById('sbBadgeStatus').textContent = txt;
+  }
+  function initSupabaseClient() {
+    const url = localStorage.getItem(SB_URL_KEY), key = localStorage.getItem(SB_KEY_KEY);
+    if (!url || !key || !window.supabase) { setSyncLabel('Local Only'); return false; }
+    try {
+      sbClient = window.supabase.createClient(url, key);
+      setSyncLabel('🟢 Live Sync');
+      return true;
+    } catch (e) { setSyncLabel('⚠️ Key Error'); return false; }
+  }
+
+  async function cloudUpsert(kind, items) {
+    if (!sbClient || !navigator.onLine) return;
+    const arr = (Array.isArray(items) ? items : [items]).filter(Boolean);
+    if (!arr.length) return;
+    const rows = arr.map(obj => ({ id: String(obj.id), kind, payload: obj, deleted: false, updated_at: new Date().toISOString() }));
+    await sbClient.from('bat_sync_records').upsert(rows).catch(() => {});
+  }
+  async function cloudDelete(ids) {
+    if (!sbClient || !navigator.onLine) return;
+    const arr = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
+    if (!arr.length) return;
+    const rows = arr.map(id => ({ id: String(id), kind: 'del', payload: {}, deleted: true, updated_at: new Date().toISOString() }));
+    await sbClient.from('bat_sync_records').upsert(rows).catch(() => {});
+  }
+
+  async function pushAllLocalToCloud() {
+    if (!isOwner) return alert('Sirf Owner hi purana data Cloud par bhej sakta hai!');
+    if (!initSupabaseClient()) return alert('Pehle Supabase URL aur Publishable Key save karein!');
+    setSyncLabel('⏳ Uploading...');
+    const rows = [
+      ...inventory.map(o => ({ id: o.id, kind: 'inv', payload: o, deleted: false })),
+      ...purchases.map(o => ({ id: o.id, kind: 'pur', payload: o, deleted: false })),
+      ...salesBills.map(o => ({ id: o.id, kind: 'sell', payload: o, deleted: false })),
+      ...parties.map(o => ({ id: o.id, kind: 'party', payload: o, deleted: false })),
+      ...payments.map(o => ({ id: o.id, kind: 'pay', payload: o, deleted: false })),
+      { id: 'cfg_shop', kind: 'cfg', payload: { ...shopConfig, defaultProfitPct }, deleted: false }
+    ];
+    for (let i = 0; i < rows.length; i += 100) {
+      const { error } = await sbClient.from('bat_sync_records').upsert(rows.slice(i, i + 100));
+      if (error) { setSyncLabel('⚠️ Sync Error'); return alert('❌ Upload Error: ' + error.message); }
+    }
+    setSyncLabel('🟢 Live Sync');
+    alert(`✅ Poora Data (${inventory.length} Stock + ${purchases.length} Purchase + ${salesBills.length} Sell) Cloud par save ho gaya!`);
+  }
+
+  async function pullAllFromCloud(manual = false) {
+    if (!sbClient || !navigator.onLine) return;
+    setSyncLabel('🔄 Syncing...');
+    const { data, error } = await sbClient.from('bat_sync_records').select('*').limit(5000);
+    if (error) { setSyncLabel('⚠️ Sync Error'); if (manual) alert('❌ ' + error.message); return; }
+    if (!data || data.length === 0) {
+      // Cloud khali hai -> Local data ko kabhi delete mat karo!
+      setSyncLabel('🟢 Connected (Cloud Empty)');
+      if (manual && isOwner && inventory.length > 0) {
+        if (confirm('Cloud abhi khali hai. Kya aap apna purana stock Cloud par upload karna chahte hain?')) await pushAllLocalToCloud();
+      }
+      return;
+    }
+    const cInv=[], cPur=[], cSell=[], cParty=[], cPay=[];
+    data.forEach(r => {
+      if (r.deleted) return;
+      if (r.kind==='inv') cInv.push(r.payload);
+      else if (r.kind==='pur') cPur.push(r.payload);
+      else if (r.kind==='sell') cSell.push(r.payload);
+      else if (r.kind==='party') cParty.push(r.payload);
+      else if (r.kind==='pay') cPay.push(r.payload);
+      else if (r.kind==='cfg' && r.payload) {
+        shopConfig = { ...shopConfig, ...r.payload };
+        localStorage.setItem(CFG_KEY, JSON.stringify(shopConfig));
+        if (r.payload.defaultProfitPct !== undefined) { defaultProfitPct = Number(r.payload.defaultProfitPct); localStorage.setItem(PROFIT_KEY, defaultProfitPct); }
+      }
+    });
+    inventory = cInv; purchases = cPur; salesBills = cSell; parties = cParty; payments = cPay;
+    if (!parties.some(p => p.id === 'party_cash')) parties.unshift({ id: 'party_cash', name: 'WALK-IN CASH CUSTOMER', type: 'CUSTOMER', phone: '', gstin: '', address: '', openingBalance: 0 });
+    saveLocalOnly(); applyRoleUI(); setSyncLabel('🟢 Live Sync');
+    if (manual) alert('✅ Live Sync Complete!');
+  }
+
+  function applyRealtimeRow(row) {
+    if (!row) return;
+    const id = row.id;
+    if (row.deleted) {
+      inventory = inventory.filter(x => x.id !== id);
+      purchases = purchases.filter(x => x.id !== id);
+      salesBills = salesBills.filter(x => x.id !== id);
+      parties = parties.filter(x => x.id !== id || x.id === 'party_cash');
+      payments = payments.filter(x => x.id !== id);
+    } else if (row.kind === 'cfg') {
+      shopConfig = { ...shopConfig, ...row.payload };
+      localStorage.setItem(CFG_KEY, JSON.stringify(shopConfig));
+      applyRoleUI();
+    } else {
+      const map = { inv: inventory, pur: purchases, sell: salesBills, party: parties, pay: payments };
+      const arr = map[row.kind];
+      if (arr) {
+        const idx = arr.findIndex(x => x.id === id);
+        if (idx !== -1) arr[idx] = row.payload; else arr.unshift(row.payload);
+      }
+    }
+    saveLocalOnly();
+  }
+
+  function subscribeCloudRealtime() {
+    if (!sbClient) return;
+    if (sbChannel) sbClient.removeChannel(sbChannel);
+    sbChannel = sbClient.channel('bat-live-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bat_sync_records' }, payload => applyRealtimeRow(payload.new))
+      .subscribe();
+  }
+
+  async function saveSupabaseAndConnect() {
+    if (!isOwner) return;
+    const url = document.getElementById('sbUrlInput').value.trim(), key = document.getElementById('sbKeyInput').value.trim();
+    if (!url || !key) return alert('Project URL aur Publishable Key dono daalein!');
+    localStorage.setItem(SB_URL_KEY, url); localStorage.setItem(SB_KEY_KEY, key);
+    if (!initSupabaseClient()) return;
+    const { data } = await sbClient.from('bat_sync_records').select('id').limit(5);
+    if ((!data || data.length === 0) && (inventory.length > 0 || purchases.length > 0)) {
+      await pushAllLocalToCloud();
+    } else {
+      await pullAllFromCloud(true);
+    }
+    subscribeCloudRealtime();
+  }
+
+  function copyJoinLinkForPhones() {
+    const url = localStorage.getItem(SB_URL_KEY), key = localStorage.getItem(SB_KEY_KEY), gk = localStorage.getItem(API_KEY_STORAGE) || '';
+    if (!url || !key) return alert('Pehle Supabase URL & Key connect karein!');
+    const link = `${location.origin}${location.pathname}?sburl=${encodeURIComponent(url)}&sbkey=${encodeURIComponent(key)}${gk ? '&gkey=' + encodeURIComponent(gk) : ''}`;
+    if (navigator.clipboard) navigator.clipboard.writeText(link).then(() => alert('✅ 3-Phone Join Link copy ho gayi!\nAb is link ko sirf apne 3 bhaiyo ko WhatsApp par bhej dein — unke phone mein 1 tap mein sab chalu ho jayega!'));
+    else prompt('Yeh Join Link copy karke bhaiyo ko bhejein:', link);
+  }
+
+  // --- NETWORK & STORAGE ---
+  function updateNetStatus() {
+    document.getElementById('offlineBanner').classList.toggle('hidden', navigator.onLine);
+    if (navigator.onLine && sbClient) { pullAllFromCloud(false); subscribeCloudRealtime(); }
+  }
+  window.addEventListener('online', updateNetStatus);
+  window.addEventListener('offline', updateNetStatus);
+
+  function saveLocalOnly() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(inventory)); localStorage.setItem(PARTIES_KEY, JSON.stringify(parties));
+    localStorage.setItem(PURCHASES_KEY, JSON.stringify(purchases)); localStorage.setItem(SALES_KEY, JSON.stringify(salesBills)); localStorage.setItem(PAYMENTS_KEY, JSON.stringify(payments));
+    renderInventory();
+    if (currentMainTab==='PURCHASE') renderPurchasesTab(); if (currentMainTab==='SELL') renderSellTab(); if (currentMainTab==='PARTIES') renderPartiesTab();
+    if (!document.getElementById('partScannerModal').classList.contains('hidden')) renderPartScanMatches();
+    if (!document.getElementById('auditModal').classList.contains('hidden')) renderAuditList();
+  }
+  function saveAllState() { saveLocalOnly(); }
+
+  // --- PERIOD FILTER & EXPORT ---
+  function getAvailableFYs() { const s = new Set([currentFYStart(), currentFYStart()-1]); [...purchases, ...salesBills].forEach(b => { const p = parseDMYParts(b.date); if(p) s.add(p.m>=4 ? p.y : p.y-1); }); return Array.from(s).sort((a,b)=>b-a); }
+  function billMatchesPeriod(dateStr, st) {
+    if (st.mode === 'ALL') return true; const p = parseDMYParts(dateStr); if (!p) return false;
+    const fy = p.m >= 4 ? p.y : p.y - 1; if (fy !== Number(st.fy)) return false;
+    if (st.mode === 'YEAR') return true; if (st.mode === 'Q1') return p.m >= 4 && p.m <= 6; if (st.mode === 'Q2') return p.m >= 7 && p.m <= 9; if (st.mode === 'Q3') return p.m >= 10 && p.m <= 12; if (st.mode === 'Q4') return p.m >= 1 && p.m <= 3; if (st.mode === 'MONTH') return p.m === Number(st.month); return true;
+  }
+  function getPeriodLabel(st) {
+    const f = `${st.fy}-${String(st.fy+1).slice(-2)}`; if (st.mode==='ALL') return 'All'; if (st.mode==='YEAR') return `FY ${f}`;
+    if (st.mode==='Q1') return `Q1 Apr-Jun (${f})`; if (st.mode==='Q2') return `Q2 Jul-Sep (${f})`; if (st.mode==='Q3') return `Q3 Oct-Dec (${f})`; if (st.mode==='Q4') return `Q4 Jan-Mar (${f})`;
+    const mo = FY_MONTHS.find(x => x.m === Number(st.month)); return `${mo?mo.n:''} (${f})`;
+  }
+  function renderPeriodBar(kind) {
+    const st = periodState[kind], fys = getAvailableFYs(), btns = [{k:'ALL',l:'Sabhi'},{k:'MONTH',l:'Monthly'},{k:'Q1',l:'Q1 Apr-Jun'},{k:'Q2',l:'Q2 Jul-Sep'},{k:'Q3',l:'Q3 Oct-Dec'},{k:'Q4',l:'Q4 Jan-Mar'},{k:'YEAR',l:'Annual'}];
+    document.getElementById(kind==='PUR'?'purPeriodBar':'sellPeriodBar').innerHTML = `<div class="flex items-center justify-between gap-2"><span class="font-bold text-slate-700">📅 Period:</span><div class="flex gap-1.5">${st.mode==='MONTH'?`<select onchange="periodState['${kind}'].month=Number(this.value);${kind==='PUR'?'renderPurchasesTab()':'renderSellTab()'}" class="border rounded-lg px-2 py-1 font-bold bg-slate-50">${FY_MONTHS.map(x=>`<option value="${x.m}" ${x.m===st.month?'selected':''}>${x.n} ${x.m>=4?st.fy:st.fy+1}</option>`).join('')}</select>`:''}<select onchange="periodState['${kind}'].fy=Number(this.value);${kind==='PUR'?'renderPurchasesTab()':'renderSellTab()'}" class="border rounded-lg px-2 py-1 font-bold bg-slate-50">${fys.map(y=>`<option value="${y}" ${y===st.fy?'selected':''}>FY ${y}-${String(y+1).slice(-2)}</option>`).join('')}</select></div></div><div class="flex flex-wrap gap-1">${btns.map(b=>`<button onclick="periodState['${kind}'].mode='${b.k}';${kind==='PUR'?'renderPurchasesTab()':'renderSellTab()'}" class="px-2 py-1 rounded-lg font-bold ${st.mode===b.k?'bg-slate-900 text-white':'bg-slate-100 text-slate-700 border'}">${b.l}</button>`).join('')}</div>`;
+  }
+  function exportPeriodCsv(kind) {
+    if (!isOwner) return;
+    const st = periodState[kind], lbl = getPeriodLabel(st).replace(/[\s()\/]+/g,'-');
+    if (kind === 'PUR') {
+      const list = purchases.filter(b => billMatchesPeriod(b.date, st)), cache = {}, h = ['Date','Invoice No','Supplier','GSTIN','Items','Grand Total','Paid','Baki'];
+      const rows = list.map(b => { if(!cache[b.partyId]) cache[b.partyId] = getSettledPaidMap(b.partyId,'SUPPLIER'); const p = parties.find(x=>x.id===b.partyId), paid = cache[b.partyId][b.id]??(Number(b.paidAmount)||0), due = Math.max(0,(Number(b.grandTotal)||0)-paid); return [`"${b.date}"`,`"${b.invoiceNo||''}"`,`"${(b.partyName||'').replace(/"/g,'""')}"`,`"${p?.gstin||''}"`,b.items.length,b.grandTotal,paid.toFixed(2),due.toFixed(2)].join(','); });
+      const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'})); a.download=`Purchase-${lbl}.csv`; a.click();
+    } else {
+      const list = salesBills.filter(b => billMatchesPeriod(b.date, st)), cache = {}, h = ['Date','Bill No','Customer','Pcs','Turnover','CGST 0.5%','SGST 0.5%','Total 1% Tax','Paid','Udhar','Profit']; let tot=0;
+      const rows = list.map(b => { if(!cache[b.partyId]) cache[b.partyId] = getSettledPaidMap(b.partyId,'CUSTOMER'); const paid = cache[b.partyId][b.id]??(Number(b.paidAmount)||0), due = Math.max(0,(Number(b.grandTotal)||0)-paid), pcs = b.items.reduce((s,i)=>s+(Number(i.qty)||0),0), half = +(b.grandTotal*0.005).toFixed(2), tax = +(b.grandTotal*0.01).toFixed(2); tot += Number(b.grandTotal)||0; return [`"${b.date}"`,`"${b.billNo}"`,`"${(b.partyName||'').replace(/"/g,'""')}"`,pcs,b.grandTotal,half,half,tax,paid.toFixed(2),due.toFixed(2),b.totalProfit].join(','); });
+      rows.push(`"TOTAL","","", ,${tot},${(tot*0.005).toFixed(2)},${(tot*0.005).toFixed(2)},${(tot*0.01).toFixed(2)},,,`);
+      const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'})); a.download=`CMP08-Sell-${lbl}.csv`; a.click();
+    }
+  }
+
+  // --- DELETE CONFIRM + UNDO ---
+  function askDeletePart(id, source = 'STOCK') {
+    if (!isOwner) return;
+    const it = inventory.find(x => x.id === id); if (!it) return;
+    pendingDeleteAction = { mode: 'SINGLE', id, source };
+    document.getElementById('dcTitle').textContent = 'Part Delete Karein?'; document.getElementById('dcPartName').textContent = it.name;
+    document.getElementById('dcPartMeta').textContent = `Part No: ${it.partNo || 'N/A'} | Qty: ${it.qty}`; document.getElementById('dcWarn').textContent = 'Yeh part stock se hat jayega!';
+    document.getElementById('deleteConfirmModal').classList.remove('hidden');
+  }
+  function askDeleteAllPendingAudit() {
+    if (!isOwner) return;
+    const pending = inventory.filter(i => !i.audited), checked = inventory.length - pending.length;
+    if (!pending.length) return alert('Koi Baki item nahi hai!');
+    pendingDeleteAction = { mode: 'BULK_PENDING' };
+    document.getElementById('dcTitle').textContent = `Baki (${pending.length}) Delete Karein?`; document.getElementById('dcPartName').textContent = `✅ Checked Safe: ${checked} items`;
+    document.getElementById('dcPartMeta').textContent = `🗑️ Delete honge: ${pending.length} items`; document.getElementById('dcWarn').textContent = checked===0 ? '⚠️ Abhi 0 Checked hain!' : 'Sirf Baki items hatenge!';
+    document.getElementById('deleteConfirmModal').classList.remove('hidden');
+  }
+  function closeDeleteConfirm() { pendingDeleteAction = null; document.getElementById('deleteConfirmModal').classList.add('hidden'); }
+  function executeConfirmedDelete() {
+    if (!pendingDeleteAction || !isOwner) return;
+    if (pendingDeleteAction.mode === 'BULK_PENDING') {
+      const toDel = inventory.filter(i => !i.audited);
+      if (toDel.length) { lastDeletedItems = toDel.map(x => ({...x})); inventory = inventory.filter(i => i.audited); cloudDelete(toDel.map(x=>x.id)); document.getElementById('auditUndoText').textContent = `Delete: ${toDel.length} Baki`; document.getElementById('auditUndoBox').classList.remove('hidden'); saveAllState(); }
+    } else {
+      const { id, source } = pendingDeleteAction, it = inventory.find(x => x.id === id);
+      if (it) { lastDeletedItems = [{...it}]; inventory = inventory.filter(x => x.id !== id); cloudDelete(id); if (source==='AUDIT') { document.getElementById('auditUndoText').textContent=`Delete: ${it.name}`; document.getElementById('auditUndoBox').classList.remove('hidden'); } else { document.getElementById('stockUndoText').textContent=`🗑️ Delete: ${it.name}`; document.getElementById('stockUndoBox').classList.remove('hidden'); } saveAllState(); }
+    }
+    closeDeleteConfirm();
+  }
+  function undoLastDelete() {
+    if (!isOwner || !lastDeletedItems.length) return;
+    cloudUpsert('inv', lastDeletedItems);
+    lastDeletedItems.forEach(it => inventory.unshift(it)); lastDeletedItems = [];
+    document.getElementById('auditUndoBox').classList.add('hidden'); document.getElementById('stockUndoBox').classList.add('hidden'); saveAllState();
+  }
+
+  // --- PARTY & SETTLEMENT ---
+  function getSettledPaidMap(partyId, type) {
+    const party = parties.find(p => p.id === partyId), bills = (type === 'SUPPLIER' ? purchases : salesBills).filter(b => b.partyId === partyId), paidMap = {};
+    bills.forEach(b => { paidMap[b.id] = Number(b.paidAmount) || 0; });
+    const pPayments = payments.filter(pm => pm.partyId === partyId).slice().reverse(), billsByLen = bills.slice().sort((a,b)=>String(b.invoiceNo||b.billNo||'').length-String(a.invoiceNo||a.billNo||'').length);
+    let pool = 0;
+    pPayments.forEach(pm => {
+      let amt = Number(pm.amount) || 0, tBill = pm.billId ? bills.find(b => b.id === pm.billId) : null;
+      if (!tBill && pm.note) { const n = pm.note.toUpperCase().replace(/\s+/g,''); tBill = billsByLen.find(b => { const bn = String(b.invoiceNo||b.billNo||'').toUpperCase().replace(/\s+/g,''); return bn.length>=2 && n.includes(bn); }); }
+      if (tBill) { const rem = Math.max(0,(Number(tBill.grandTotal)||0)-paidMap[tBill.id]), ap = Math.min(amt,rem); paidMap[tBill.id]+=ap; amt-=ap; }
+      if (amt > 0) pool += amt;
+    });
+    if (pool > 0 && party && Number(party.openingBalance) > 0) pool = Math.max(0, pool - Number(party.openingBalance));
+    if (pool > 0) bills.slice().sort((a,b)=>parseDMY(a.date)-parseDMY(b.date)).forEach(b => { if(pool<=0)return; const rem=Math.max(0,(Number(b.grandTotal)||0)-paidMap[b.id]), ap=Math.min(pool,rem); paidMap[b.id]+=ap; pool-=ap; });
+    return paidMap;
+  }
+  function getSettledForBill(kind, bill) { const m = getSettledPaidMap(bill.partyId, kind==='PUR'?'SUPPLIER':'CUSTOMER'); return m[bill.id]!==undefined ? m[bill.id] : (Number(bill.paidAmount)||0); }
+
+  // --- BILL OF SUPPLY PHOTO & PRINT ---
+  function renderBillCanvasBlob(bill) {
+    return new Promise(resolve => {
+      const blue = '#1e40af', W = 1000, rowH = 44, totalRows = Math.max(12, bill.items.length), tableTop = 365, headerH = 44, bodyH = totalRows * rowH, totalRowH = 54, H = tableTop + headerH + bodyH + totalRowH + 135;
+      const c = document.createElement('canvas'); c.width = W; c.height = H; const ctx = c.getContext('2d');
+      ctx.fillStyle = '#fff'; ctx.fillRect(0,0,W,H); ctx.strokeStyle = blue; ctx.fillStyle = blue; ctx.lineWidth = 2; ctx.strokeRect(20,20,W-40,H-40);
+      ctx.font = 'bold 20px Arial,sans-serif'; ctx.textAlign = 'left'; ctx.fillText('GST NO.24CVOPK3421J1ZI', 40, 56);
+      ctx.lineWidth = 1.5; ctx.strokeRect(435,34,155,32); ctx.textAlign = 'center'; ctx.fillText('Bill of Supply', 512, 56);
+      ctx.textAlign = 'right'; ctx.fillText('Mo: 9727652837', W-40, 52); ctx.fillText('Mo: 9724887882', W-40, 78);
+      ctx.textAlign = 'left'; ctx.font = '900 62px Arial,sans-serif'; ctx.fillText('BHARAT', 40, 142); ctx.font = '900 32px Arial,sans-serif'; ctx.fillText('AUTO TRADERS', 40, 180);
+      ctx.textAlign = 'right'; ctx.font = 'bold 28px Arial,sans-serif'; ctx.fillText('All Types of Engine Parts', W-40, 138); ctx.fillText('Available For All Cars', W-40, 174);
+      ctx.fillStyle = blue; ctx.fillRect(36,195,W-72,56); ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 18px Arial,sans-serif';
+      ctx.fillText('Shop No.9/1841, Orazone Complex, Next to Punjab National Bank, Behind Hotel Son of India,', W/2, 219);
+      ctx.fillText('Palanpur-Ahmedabad Highway, Palanpur - 385001 (B.K.)', W/2, 242);
+      ctx.fillStyle = blue; ctx.textAlign = 'left'; ctx.font = 'bold 22px Arial,sans-serif'; ctx.fillText('Bill No.', 40, 290); ctx.fillStyle = '#111827'; ctx.fillText(String(bill.billNo||''), 130, 290);
+      ctx.fillStyle = blue; ctx.fillText('Date :', W-260, 290); ctx.fillStyle = '#111827'; ctx.fillText(String(bill.date||''), W-185, 290);
+      ctx.fillStyle = blue; ctx.fillText('M/s.', 40, 336); ctx.fillStyle = '#111827'; ctx.fillText(String(bill.partyName||'').slice(0,52), 100, 336);
+      ctx.strokeStyle = blue; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(95,344); ctx.lineTo(W-40,344); ctx.stroke();
+      const x1=36, x2=605, x3=710, x4=830, x5=W-36;
+      ctx.lineWidth=2; ctx.strokeRect(x1,tableTop,x5-x1,headerH+bodyH+totalRowH); ctx.beginPath(); ctx.moveTo(x1,tableTop+headerH); ctx.lineTo(x5,tableTop+headerH); ctx.stroke();
+      [x2,x3,x4].forEach(x=>{ctx.beginPath();ctx.moveTo(x,tableTop);ctx.lineTo(x,tableTop+headerH+bodyH+totalRowH);ctx.stroke();});
+      ctx.fillStyle=blue; ctx.font='bold 22px Arial,sans-serif'; ctx.textAlign='center';
+      ctx.fillText('Particulars',(x1+x2)/2,tableTop+30); ctx.fillText('Qty.',(x2+x3)/2,tableTop+30); ctx.fillText('Rate',(x3+x4)/2,tableTop+30); ctx.fillText('Amount',(x4+x5)/2,tableTop+30);
+      ctx.fillStyle='#111827'; ctx.font='600 19px Arial,sans-serif';
+      bill.items.forEach((it,idx)=>{const y=tableTop+headerH+idx*rowH+30; ctx.textAlign='left'; ctx.fillText(`${idx+1}. ${it.name}${it.partNo?' ('+it.partNo+')':''}`.slice(0,44),x1+12,y); ctx.textAlign='center'; ctx.fillText(String(it.qty),(x2+x3)/2,y); ctx.textAlign='right'; ctx.fillText(Number(it.unitSell||0).toFixed(2),x4-12,y); ctx.fillText(Number(it.total||0).toFixed(2),x5-12,y);});
+      const totY = tableTop+headerH+bodyH; ctx.strokeStyle=blue; ctx.beginPath(); ctx.moveTo(x1,totY); ctx.lineTo(x5,totY); ctx.stroke();
+      ctx.fillStyle=blue; ctx.textAlign='left'; ctx.font='bold 19px Arial,sans-serif'; ctx.fillText('In Words.',x1+10,totY+34); ctx.fillStyle='#111827'; ctx.font='600 16px Arial,sans-serif'; ctx.fillText(numberToWordsINR(bill.grandTotal).slice(0,52),x1+108,totY+34);
+      ctx.fillStyle=blue; ctx.textAlign='center'; ctx.font='bold 22px Arial,sans-serif'; ctx.fillText('Total',(x3+x4)/2,totY+35); ctx.fillStyle='#111827'; ctx.textAlign='right'; ctx.font='bold 24px Arial,sans-serif'; ctx.fillText('₹'+Math.round(bill.grandTotal).toLocaleString('en-IN'),x5-12,totY+36);
+      const footY=totY+totalRowH+30; ctx.fillStyle=blue; ctx.textAlign='left'; ctx.font='bold 17px Arial,sans-serif';
+      ctx.fillText('Declaration :- "Composition taxable person not',40,footY); ctx.fillText('eligible to collect tax on supplies"',165,footY+24); ctx.fillText('E.& O.E.',340,footY+56);
+      ctx.textAlign='right'; ctx.font='bold 21px Arial,sans-serif'; ctx.fillText('For, Bharat Auto Traders',W-40,footY+56);
+      const settled=getSettledForBill('SELL',bill), due=Math.max(0,(Number(bill.grandTotal)||0)-settled);
+      if(due>0.5){ctx.textAlign='left';ctx.fillStyle='#b91c1c';ctx.font='bold 16px Arial,sans-serif';ctx.fillText(`Paid: ₹${Math.round(settled)} | Baki: ₹${Math.round(due)}`,40,footY+56);}
+      c.toBlob(b=>resolve(b),'image/png');
+    });
+  }
+  async function openSellBillReceiptModal(id) { const b=salesBills.find(x=>x.id===id); if(!b)return; activeReceiptBillId=id; document.getElementById('brSubtitle').textContent=`Bill #${b.billNo} | ${b.partyName} | ${formatINR(b.grandTotal)}`; activeReceiptBlob=await renderBillCanvasBlob(b); document.getElementById('brImagePreview').src=URL.createObjectURL(activeReceiptBlob); document.getElementById('billReceiptModal').classList.remove('hidden'); }
+  function closeBillReceiptModal() { document.getElementById('billReceiptModal').classList.add('hidden'); }
+  function downloadBillPhoto() { if(!activeReceiptBlob)return; const b=salesBills.find(x=>x.id===activeReceiptBillId), a=document.createElement('a'); a.href=URL.createObjectURL(activeReceiptBlob); a.download=`BharatAuto-Bill-${b?b.billNo:'Bill'}.png`; a.click(); }
+  async function shareBillPhoto() { if(!activeReceiptBlob)return; const b=salesBills.find(x=>x.id===activeReceiptBillId), f=new File([activeReceiptBlob],`BharatAuto-Bill-${b?b.billNo:'Bill'}.png`,{type:'image/png'}); if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:`Bill #${b?b.billNo:''}`});return;}catch(e){if(e.name==='AbortError')return;}} downloadBillPhoto(); }
+  function printActiveSellBill() {
+    const b=salesBills.find(x=>x.id===activeReceiptBillId); if(!b)return; let rows='';
+    for(let i=0;i<Math.max(12,b.items.length);i++){const it=b.items[i]; rows+=`<tr style="height:26px;"><td style="border-right:1.5px solid #1e40af;padding:2px 8px;font-weight:600;">${it?`${i+1}. ${escapeHtml(it.name)}${it.partNo?' ('+escapeHtml(it.partNo)+')':''}`:'&nbsp;'}</td><td style="border-right:1.5px solid #1e40af;text-align:center;font-weight:600;">${it?it.qty:''}</td><td style="border-right:1.5px solid #1e40af;text-align:right;padding:2px 8px;">${it?Number(it.unitSell||0).toFixed(2):''}</td><td style="text-align:right;padding:2px 8px;font-weight:600;">${it?Number(it.total||0).toFixed(2):''}</td></tr>`;}
+    const s=getSettledForBill('SELL',b), d=Math.max(0,(Number(b.grandTotal)||0)-s);
+    document.getElementById('printableBillArea').innerHTML=`<div style="border:2px solid #1e40af;padding:12px;color:#1e40af;font-family:Arial,sans-serif;max-width:780px;margin:auto;"><div style="display:flex;justify-content:space-between;font-size:12px;font-weight:bold;"><div>GST NO.24CVOPK3421J1ZI</div><div style="border:1.5px solid #1e40af;padding:2px 14px;">Bill of Supply</div><div style="text-align:right;">Mo: 9727652837<br/>Mo: 9724887882</div></div><div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;"><div><div style="font-size:38px;font-weight:900;line-height:1;">BHARAT</div><div style="font-size:20px;font-weight:900;">AUTO TRADERS</div></div><div style="text-align:right;font-size:17px;font-weight:bold;">All Types of Engine Parts<br/>Available For All Cars</div></div><div style="background:#1e40af;color:#fff;text-align:center;padding:6px;margin-top:8px;font-size:11px;font-weight:bold;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Shop No.9/1841, Orazone Complex, Next to Punjab National Bank, Behind Hotel Son of India,<br/>Palanpur-Ahmedabad Highway, Palanpur - 385001 (B.K.)</div><div style="display:flex;justify-content:space-between;margin-top:10px;font-size:14px;font-weight:bold;"><div>Bill No. <span style="color:#111;">${escapeHtml(b.billNo)}</span></div><div>Date : <span style="color:#111;">${escapeHtml(b.date)}</span></div></div><div style="margin-top:8px;font-size:14px;font-weight:bold;border-bottom:1.5px solid #1e40af;padding-bottom:3px;">M/s. <span style="color:#111;">${escapeHtml(b.partyName)}</span></div><table style="width:100%;border-collapse:collapse;border:2px solid #1e40af;margin-top:10px;font-size:13px;color:#111;"><thead><tr style="color:#1e40af;border-bottom:2px solid #1e40af;height:30px;"><th style="border-right:1.5px solid #1e40af;width:58%;">Particulars</th><th style="border-right:1.5px solid #1e40af;width:10%;">Qty.</th><th style="border-right:1.5px solid #1e40af;width:15%;">Rate</th><th style="width:17%;">Amount</th></tr></thead><tbody>${rows}</tbody><tfoot><tr style="border-top:2px solid #1e40af;height:34px;"><td colspan="2" style="border-right:1.5px solid #1e40af;padding:4px 8px;font-size:11px;"><b style="color:#1e40af;">In Words.</b> ${escapeHtml(numberToWordsINR(b.grandTotal))}</td><td style="border-right:1.5px solid #1e40af;text-align:center;font-weight:bold;color:#1e40af;">Total</td><td style="text-align:right;padding:4px 8px;font-weight:900;font-size:15px;">₹${Math.round(b.grandTotal).toLocaleString('en-IN')}</td></tr></tfoot></table><div style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:10px;font-size:11px;font-weight:bold;"><div>Declaration :- "Composition taxable person not<br/><span style="margin-left:78px;">eligible to collect tax on supplies"</span><div style="margin-top:12px;">${d>0.5?`<span style="color:#b91c1c;">Paid: ₹${Math.round(s)} | Baki: ₹${Math.round(d)} &nbsp;</span>`:''}<span>E.&amp; O.E.</span></div></div><div style="font-size:13px;">For, Bharat Auto Traders</div></div></div>`;
+    window.print();
+  }
+
+  // --- SEARCH & INVENTORY ---
+  function switchMainTab(tab) {
+    currentMainTab = tab;
+    ['STOCK','PURCHASE','SELL','PARTIES'].forEach(t => {
+      document.getElementById('tab'+t.charAt(0)+t.slice(1).toLowerCase()).classList.toggle('hidden', t !== tab);
+      document.getElementById('nav'+t).className = (t===tab?'flex-1 flex items-center justify-center gap-1 text-amber-600 font-extrabold border-b-2 border-amber-500 text-xs sm:text-sm':'flex-1 flex items-center justify-center gap-1 text-slate-500 font-semibold text-xs sm:text-sm') + (document.getElementById('nav'+t).classList.contains('hidden')?' hidden':'');
+    });
+    if (tab==='STOCK') renderInventory(); if (tab==='PURCHASE') renderPurchasesTab(); if (tab==='SELL') renderSellTab(); if (tab==='PARTIES') renderPartiesTab();
+  }
+
+  function getPartyBalance(id) {
+    const p=parties.find(x=>x.id===id); if(!p)return{totalBills:0,totalPaid:0,balance:0};
+    const open=Number(p.openingBalance)||0, extra=payments.filter(pm=>pm.partyId===id).reduce((s,pm)=>s+(Number(pm.amount)||0),0), bills=p.type==='SUPPLIER'?purchases.filter(b=>b.partyId===id):salesBills.filter(b=>b.partyId===id);
+    const tb=bills.reduce((s,b)=>s+(Number(b.grandTotal)||0),0), pb=bills.reduce((s,b)=>s+(Number(b.paidAmount)||0),0);
+    return {totalBills:tb,totalPaid:pb+extra,balance:+(open+tb-pb-extra).toFixed(2)};
+  }
+  function findOrCreateParty(name, type, phone='', gstin='', address='') {
+    const clean=(name||'').trim().toUpperCase(); if(!clean)return null;
+    let f=parties.find(p=>p.type===type&&p.name.toUpperCase()===clean);
+    if(!f){f={id:'p_'+Date.now()+'_'+Math.random().toString(36).slice(2,5),name:clean,type,phone:phone.trim(),gstin:gstin.trim().toUpperCase(),address:address.trim(),openingBalance:0};parties.push(f);}
+    else{if(phone&&!f.phone)f.phone=phone.trim();if(gstin&&!f.gstin)f.gstin=gstin.trim().toUpperCase();if(address&&!f.address)f.address=address.trim();}
+    return f;
+  }
+  function levenshtein(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;const dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));for(let i=0;i<=m;i++)dp[i][0]=i;for(let j=0;j<=n;j++)dp[0][j]=j;for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)dp[i][j]=Math.min(dp[i-1][j]+1,dp[i][j-1]+1,dp[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return dp[m][n];}
+  function findMatchingInventoryItem(name, partNo) {
+    const nP=(partNo||'').toUpperCase().replace(/[\s\-/]/g,''), nN=(name||'').toUpperCase().trim().replace(/\s+/g,' '), cN=nN.replace(/[\s\-/]/g,'');
+    if(nP){const b=inventory.find(inv=>(inv.partNo||'').toUpperCase().replace(/[\s\-/]/g,'')===nP);if(b)return b;}
+    const ex=inventory.find(inv=>{const ip=(inv.partNo||'').toUpperCase().replace(/[\s\-/]/g,'');if(nP&&ip&&nP!==ip)return false;const ino=(inv.name||'').toUpperCase().trim().replace(/\s+/g,' ');return ino===nN||ino.replace(/[\s\-/]/g,'')===cN;});if(ex)return ex;
+    const nT=nN.split(/[\s\-/]+/).filter(Boolean);if(!nT.length)return null;
+    return inventory.find(inv=>{const ip=(inv.partNo||'').toUpperCase().replace(/[\s\-/]/g,'');if(nP&&ip&&nP!==ip)return false;const iT=(inv.name||'').toUpperCase().split(/[\s\-/]+/).filter(Boolean);if(iT.length!==nT.length)return false;const used=new Array(iT.length).fill(false);for(const nt of nT){const st=/\d/.test(nt)||nt.length<=3;let idx=-1;for(let j=0;j<iT.length;j++){if(used[j])continue;if(nt===iT[j]){idx=j;break;}if(!st&&!(/\d/.test(iT[j]))&&iT[j].length>=4&&levenshtein(nt,iT[j])<=1){idx=j;break;}}if(idx===-1)return false;used[idx]=true;}return true;})||null;
+  }
+  function generateShortcodes(name){if(!name)return[];const u=name.toUpperCase().replace(/[^A-Z0-9\s\-/]/g,'').trim();return[...new Set([u.split(/\s+/).filter(Boolean).map(w=>w[0]).join(''),u.split(/[\s\-/]+/).filter(Boolean).map(w=>w[0]).join('')])];}
+  function scoreItemMatch(item, rawQ) {
+    const q=rawQ.trim().toLowerCase(); if(!q)return 1;
+    const nL=(item.name||'').toLowerCase(), pL=(item.partNo||'').toLowerCase(), rL=(item.rack||'').toLowerCase();
+    const sL=isOwner?((item.lastSupplier||'')+' '+(item.lastBillDate||'')+' '+(item.lastBillNo||'')+' '+(item.supplierHistory||[]).map(h=>`${h.supplier} ${h.date} ${h.billNo}`).join(' ')).toLowerCase():'';
+    const scs=generateShortcodes(item.name).map(s=>s.toLowerCase());
+    if(scs.some(sc=>sc===q))return 100; if(scs.some(sc=>sc.startsWith(q)))return 90; if(pL&&pL===q)return 95; if(pL&&pL.includes(q))return 85;
+    if(nL.includes(q)||nL.replace(/[\s\-/]/g,'').includes(q.replace(/[\s\-/]/g,'')))return 80; if((sL&&sL.includes(q))||(rL&&rL===q))return 75;
+    const qW=q.split(/\s+/).filter(Boolean), iW=(nL+' '+pL+' '+rL+' '+sL).split(/[\s\-/]+/).filter(Boolean); let tot=0;
+    for(const qw of qW){let b=scs.some(sc=>sc.includes(qw))?70:0;for(const iw of iW){if(iw.includes(qw))b=Math.max(b,65);else if(qw.length>=3){const d=levenshtein(qw,iw);if(d<=(qw.length>=6?2:1))b=Math.max(b,50-d*10);}}if(!b)return 0;tot+=b;}
+    return tot/qW.length;
+  }
+  function getUniqueSuppliersForPart(it){const s=new Set(),l=[];(it.supplierHistory||[]).forEach(h=>{const k=(h.supplier||'').toUpperCase();if(k&&!s.has(k)){s.add(k);l.push(h);}});return l;}
+
+  function renderDashboardStats() {
+    document.getElementById('statItems').textContent = inventory.length;
+    document.getElementById('statQty').textContent = inventory.reduce((s,i)=>s+(Number(i.qty)||0),0);
+    document.getElementById('statStockNet').textContent = formatINR(inventory.reduce((s,i)=>s+(Number(i.qty)||0)*(Number(i.netCost)||0),0));
+    document.getElementById('statStockWith18').textContent = formatINR(inventory.reduce((s,i)=>s+(Number(i.qty)||0)*calcWith18(i.netCost),0));
+    document.getElementById('statSellQty').textContent = salesBills.reduce((s,b)=>s+b.items.reduce((x,it)=>x+(Number(it.qty)||0),0),0);
+    document.getElementById('statSellTotal').textContent = formatINR(salesBills.reduce((s,b)=>s+(Number(b.grandTotal)||0),0));
+    document.getElementById('statSellProfit').textContent = formatINR(salesBills.reduce((s,b)=>s+(Number(b.totalProfit)||0),0));
+    const low = isOwner ? inventory.filter(i=>(Number(i.qty)||0)<=1) : [], zeroC = low.filter(i=>(Number(i.qty)||0)===0).length, oneC = low.length - zeroC, bn = document.getElementById('lowStockBanner');
+    if (low.length) { document.getElementById('lowStockText').textContent = (zeroC&&oneC)?`${zeroC} part (0 Pc) aur ${oneC} part (1 Pc) bache hain!`:(zeroC?`${zeroC} part (0 Pc) hain!`:`${oneC} part sirf 1 Pc bacha hai!`); bn.classList.remove('hidden'); } else bn.classList.add('hidden');
+  }
+
+  function renderInventory() {
+    renderDashboardStats();
+    const q = document.getElementById('searchInput').value; document.getElementById('clearBtn').classList.toggle('hidden', !q);
+    const con = document.getElementById('inventoryContainer'), emp = document.getElementById('emptyState');
+    if (!inventory.length) { con.innerHTML=''; emp.classList.remove('hidden'); return; } emp.classList.add('hidden');
+    const matched = inventory.map(item=>({item,score:scoreItemMatch(item,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score);
+    if (!matched.length) { con.innerHTML = `<div class="bg-white rounded-xl p-6 text-center text-slate-500 border">"<b>${escapeHtml(q)}</b>" nahi mila.</div>`; return; }
+
+    const seeCost = isOwner || shopConfig.staffSeeCost, canSell = isOwner || shopConfig.staffCanSell;
+    con.innerHTML = matched.map(({ item }) => {
+      const qtyNum=Number(item.qty)||0, sc=generateShortcodes(item.name)[0]||'', w18=calcWith18(item.netCost), pPct=item.profitPct!==undefined?Number(item.profitPct):defaultProfitPct, sellP=item.sellPrice||calcSellPrice(item.netCost,pPct), isZero=qtyNum<=0, isLow=qtyNum<=1;
+      const uSups = isOwner ? getUniqueSuppliersForPart(item) : [], totH = (item.supplierHistory||[]).length;
+      const rackHtml = isOwner ? `<b class="text-amber-700 bg-amber-50 px-1.5 rounded cursor-pointer" onclick="editRack('${item.id}')">${escapeHtml(item.rack||'Set Rack')} ✏️</b>` : `<b class="text-amber-700 bg-amber-50 px-1.5 rounded">${escapeHtml(item.rack||'-')}</b>`;
+      const costHtml = seeCost ? `<div><div class="text-slate-500 text-[11px]">Net: <b class="text-slate-800">₹${Number(item.netCost||0).toFixed(2)}</b></div><div class="text-blue-700 font-semibold text-[11px]">With 18%: <b>₹${w18.toFixed(2)}</b></div></div><div class="border-l pl-3"><div class="text-emerald-700 font-bold text-sm">Sell: ₹${sellP}</div>${isOwner?`<button onclick="quickChangeProfit('${item.id}')" class="text-[10px] bg-amber-100 text-amber-900 font-semibold px-1.5 py-0.5 rounded">Profit: ${pPct}% ✏️</button>`:''}</div>` : `<div class="text-emerald-700 font-extrabold text-sm">Sell Price: ₹${sellP}</div>`;
+      const qtyCtrl = isOwner ? `<div class="flex items-center border rounded-lg overflow-hidden"><button onclick="changeQty('${item.id}',-1)" class="px-3 py-1 bg-slate-100 font-bold">−</button><button onclick="quickSetQty('${item.id}')" class="px-3 py-1 text-sm font-bold border-x ${isLow?'text-red-600 bg-red-50':'text-emerald-700 bg-emerald-50'}">${qtyNum}</button><button onclick="changeQty('${item.id}',1)" class="px-3 py-1 bg-slate-100 font-bold">+</button></div>` : `<span class="px-3 py-1 text-sm font-extrabold border rounded-lg ${isLow?'text-red-600 bg-red-50 border-red-200':'text-emerald-700 bg-emerald-50 border-emerald-200'}">Qty: ${qtyNum}</span>`;
+      const rightBtns = `${qtyCtrl}${canSell&&qtyNum>0?`<button onclick="openSellModal('${item.id}')" class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-lg">💰 Sell</button>`:''}${isOwner?`<button onclick="openPartModal('${item.id}')" class="p-1.5 text-slate-500">✏️</button><button onclick="deleteItem('${item.id}')" class="p-1.5 text-red-500">🗑️</button>`:''}`;
+      return `<div class="bg-white rounded-xl p-3 shadow-sm border ${isZero?'border-red-400 bg-red-50/20':(isLow?'border-red-300':'border-slate-200')} flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"><div class="space-y-1.5 flex-1"><div class="flex flex-wrap items-center gap-1.5"><span class="font-bold text-slate-900 text-sm">${escapeHtml(item.name)}</span>${sc?`<span class="badge-short text-[10px] font-mono font-bold px-1.5 py-0.5 rounded">${escapeHtml(sc)}</span>`:''}${isZero?`<span class="bg-red-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">🚫 Out of Stock (0)</span>`:(isLow?`<span class="bg-red-100 text-red-700 text-[10px] font-bold px-1.5 py-0.5 rounded">⚠️ 1 Pc</span>`:'')}</div><div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-600"><span>Part No: <b>${escapeHtml(item.partNo||'N/A')}</b></span><span>Rack: ${rackHtml}</span>${isOwner&&item.lastBillDate?`<span>📅 ${escapeHtml(item.lastBillDate)}${item.lastBillNo?' ('+escapeHtml(item.lastBillNo)+')':''}</span>`:''}</div>${uSups.length?`<div class="flex flex-wrap items-center gap-1">${uSups.map(u=>`<button onclick="openPartHistoryModal('${item.id}')" class="text-[10px] bg-slate-100 text-slate-700 border px-1.5 py-0.5 rounded font-medium">🏢 ${escapeHtml(u.supplier)} (${escapeHtml(u.date||'-')} | ₹${Math.round(Number(u.netCost)||0)})</button>`).join('')}${totH>1?`<button onclick="openPartHistoryModal('${item.id}')" class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-bold">📊 Compare (${totH})</button>`:''}</div>`:''}<div class="flex flex-wrap items-center gap-x-4 text-xs bg-slate-50 p-2 rounded-lg border">${costHtml}</div></div><div class="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0">${rightBtns}</div></div>`;
+    }).join('');
+  }
+
+  function openPartHistoryModal(id) {
+    if (!isOwner) return;
+    const it=inventory.find(x=>x.id===id); if(!it)return; document.getElementById('phPartName').textContent=`${it.name}${it.partNo?' ('+it.partNo+')':''}`;
+    const hist=it.supplierHistory||[], body=document.getElementById('phBody');
+    if(!hist.length) body.innerHTML='<p class="text-center text-slate-400 py-6">Koi history nahi hai.</p>';
+    else { const minC=hist.length>1?Math.min(...hist.map(h=>Number(h.netCost)||Infinity)):null; body.innerHTML=hist.map(h=>`<div class="border rounded-xl p-3 ${minC!==null&&Number(h.netCost)===minC?'bg-emerald-50 border-emerald-400':'bg-slate-50'} space-y-1"><div class="flex justify-between"><p class="font-bold">🏢 ${escapeHtml(h.supplier)}</p>${minC!==null&&Number(h.netCost)===minC?'<span class="bg-emerald-600 text-white text-[10px] font-bold px-2 py-0.5 rounded">✅ Sabse Sasta</span>':''}</div><p class="text-[11px] text-slate-600">📅 ${escapeHtml(h.date||'-')} | Bill: <b>${escapeHtml(h.billNo||'-')}</b> | Qty: <b>${h.qty}</b></p><div class="flex gap-4 text-xs"><span>Net: <b>₹${Number(h.netCost||0).toFixed(2)}</b></span><span class="text-blue-700">With 18%: <b>₹${calcWith18(h.netCost).toFixed(2)}</b></span></div></div>`).join(''); }
+    document.getElementById('partHistoryModal').classList.remove('hidden');
+  }
+
+  function clearSearch() { document.getElementById('searchInput').value=''; renderInventory(); }
+  function quickSetQty(id) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; const v=prompt(`"${it.name}" ki asli Qty:`,it.qty); if(v!==null&&v.trim()!==''&&!isNaN(Number(v))){it.qty=Math.max(0,Number(v));cloudUpsert('inv',it);saveAllState();} }
+  function changeQty(id,d) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; it.qty=Math.max(0,(Number(it.qty)||0)+d); cloudUpsert('inv',it); saveAllState(); }
+  function editRack(id) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; const r=prompt('Rack No:',it.rack||''); if(r!==null){it.rack=r.trim().toUpperCase();cloudUpsert('inv',it);saveAllState();} }
+  function deleteItem(id) { askDeletePart(id, 'STOCK'); }
+  function applyProfitToAll(pct) { if(!isOwner)return; const p=Number(pct); if(isNaN(p)||p<0)return; defaultProfitPct=p; localStorage.setItem(PROFIT_KEY,p); document.getElementById('globalProfitInput').value=p; inventory.forEach(it=>{it.profitPct=p;it.sellPrice=calcSellPrice(it.netCost,p);}); cloudUpsert('inv',inventory); cloudUpsert('cfg',{id:'cfg_shop',...shopConfig,defaultProfitPct}); saveAllState(); }
+  function quickChangeProfit(id) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; const v=prompt('Profit %:',it.profitPct??defaultProfitPct); if(v!==null&&v.trim()!==''&&!isNaN(Number(v))){it.profitPct=Number(v);it.sellPrice=calcSellPrice(it.netCost,it.profitPct);cloudUpsert('inv',it);saveAllState();} }
+
+  // --- PURCHASE, SELL & PARTIES TABS ---
+  function renderPurchasesTab() {
+    if (!isOwner) return;
+    renderPeriodBar('PUR'); const st=periodState.PUR, pBills=purchases.filter(b=>billMatchesPeriod(b.date,st)), cache={}; let pPaid=0;
+    pBills.forEach(b=>{if(!cache[b.partyId])cache[b.partyId]=getSettledPaidMap(b.partyId,'SUPPLIER'); pPaid+=Math.min(Number(b.grandTotal)||0,cache[b.partyId][b.id]??(Number(b.paidAmount)||0));});
+    document.getElementById('purPeriodLabel').textContent=getPeriodLabel(st); document.getElementById('purTotalAmt').textContent=formatINR(pBills.reduce((s,b)=>s+(Number(b.grandTotal)||0),0));
+    document.getElementById('purBillCount').textContent=pBills.length; document.getElementById('purPeriodPaid').textContent=formatINR(pPaid);
+    document.getElementById('purTotalDue').textContent=formatINR(parties.filter(p=>p.type==='SUPPLIER').reduce((s,p)=>s+Math.max(0,getPartyBalance(p.id).balance),0));
+    const q=(document.getElementById('purchaseSearchInput').value||'').trim().toLowerCase(), list=pBills.filter(b=>!q||(b.partyName||'').toLowerCase().includes(q)||(b.invoiceNo||'').toLowerCase().includes(q)||(b.date||'').toLowerCase().includes(q));
+    document.getElementById('purchasesListContainer').innerHTML=!list.length?'<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-500 border">Koi Purchase Bill nahi mila.</div>':list.map(b=>{const paid=cache[b.partyId][b.id]??(Number(b.paidAmount)||0),due=Math.max(0,(Number(b.grandTotal)||0)-paid); return `<div onclick="viewBillDetail('PUR','${b.id}')" class="bg-white rounded-xl p-3 border shadow-sm flex justify-between items-center cursor-pointer"><div><p class="font-bold text-xs sm:text-sm">${escapeHtml(b.partyName)}</p><p class="text-[11px] text-slate-500">Bill: <b>${escapeHtml(b.invoiceNo||'N/A')}</b> | 📅 <b>${escapeHtml(b.date)}</b> | ${b.items.length} Items</p></div><div class="text-right"><p class="font-extrabold text-sm">${formatINR(b.grandTotal)}</p><p class="text-[10px] ${due>0.5?'text-red-600 font-bold':'text-emerald-600 font-bold'}">${due>0.5?'Paid: '+formatINR(paid):'✅ Paid'}</p></div></div>`;}).join('');
+  }
+
+  function renderSellTab() {
+    renderPeriodBar('SELL'); const st=periodState.SELL, pBills=salesBills.filter(b=>billMatchesPeriod(b.date,st)), cache={};
+    const tot=pBills.reduce((s,b)=>s+(Number(b.grandTotal)||0),0), gProf=pBills.reduce((s,b)=>s+(Number(b.totalProfit)||0),0), cTax=tot*0.01, hTax=tot*0.005;
+    document.getElementById('sellPeriodLabel').textContent=getPeriodLabel(st); document.getElementById('sellTabTotal').textContent=formatINR(tot); document.getElementById('sellTabCount').textContent=pBills.length; document.getElementById('sellTabPcs').textContent=pBills.reduce((s,b)=>s+b.items.reduce((x,it)=>x+(Number(it.qty)||0),0),0);
+    document.getElementById('sellTabTax').textContent=formatINR(cTax); document.getElementById('sellTabCgst').textContent=formatINR(hTax); document.getElementById('sellTabSgst').textContent=formatINR(hTax);
+    document.getElementById('sellTabProfit').textContent=formatINR(gProf-cTax); document.getElementById('sellTabGrossProfit').textContent=formatINR(gProf);
+    document.getElementById('sellTabDue').textContent=formatINR(parties.filter(p=>p.type==='CUSTOMER').reduce((s,p)=>s+Math.max(0,getPartyBalance(p.id).balance),0));
+    const q=(document.getElementById('sellSearchInput').value||'').trim().toLowerCase(), list=pBills.filter(b=>!q||(b.partyName||'').toLowerCase().includes(q)||(b.billNo||'').toLowerCase().includes(q)||(b.date||'').toLowerCase().includes(q));
+    document.getElementById('sellBillsContainer').innerHTML=!list.length?'<div class="bg-white rounded-xl p-6 text-center text-xs text-slate-500 border">Koi Sell Bill nahi mila.</div>':list.map(b=>{if(!cache[b.partyId])cache[b.partyId]=getSettledPaidMap(b.partyId,'CUSTOMER');const paid=cache[b.partyId][b.id]??(Number(b.paidAmount)||0),due=Math.max(0,(Number(b.grandTotal)||0)-paid); return `<div onclick="viewBillDetail('SELL','${b.id}')" class="bg-white rounded-xl p-3 border shadow-sm flex justify-between items-center cursor-pointer"><div><p class="font-bold text-xs sm:text-sm">${escapeHtml(b.partyName)}</p><p class="text-[11px] text-slate-500">Bill: <b>${escapeHtml(b.billNo)}</b> | 📅 <b>${escapeHtml(b.date)}</b> | ${b.items.length} Items</p></div><div class="text-right"><p class="font-extrabold text-emerald-700 text-sm">${formatINR(b.grandTotal)}</p><p class="text-[10px] text-slate-500">${isOwner?`Profit: <b class="text-emerald-600">+${formatINR(b.totalProfit)}</b> | `:''}${due>0.5?`<span class="text-red-600 font-bold">Udhar: ${formatINR(due)}</span>`:'<span class="text-emerald-600 font-bold">✅ Paid</span>'}</p></div></div>`;}).join('');
+  }
+
+  function setPartyFilter(f) { partyFilter=f; document.getElementById('pfAll').className=f==='ALL'?'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white':'flex-1 py-2 rounded-xl text-xs font-bold bg-white border'; document.getElementById('pfSup').className=f==='SUPPLIER'?'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white':'flex-1 py-2 rounded-xl text-xs font-bold bg-white border'; document.getElementById('pfCus').className=f==='CUSTOMER'?'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white':'flex-1 py-2 rounded-xl text-xs font-bold bg-white border'; renderPartiesTab(); }
+  function renderPartiesTab() {
+    if(!isOwner)return; let tP=0,tR=0; parties.forEach(p=>{const b=getPartyBalance(p.id).balance;if(p.type==='SUPPLIER'&&b>0)tP+=b;if(p.type==='CUSTOMER'&&b>0)tR+=b;});
+    document.getElementById('partyTotalPayable').textContent=formatINR(tP); document.getElementById('partyTotalReceivable').textContent=formatINR(tR);
+    const q=(document.getElementById('partySearchInput').value||'').trim().toLowerCase(), list=parties.filter(p=>(partyFilter==='ALL'||p.type===partyFilter)&&(!q||p.name.toLowerCase().includes(q)||(p.phone||'').includes(q)||(p.gstin||'').toLowerCase().includes(q)));
+    document.getElementById('partiesListContainer').innerHTML=list.map(p=>{const {balance}=getPartyBalance(p.id),isS=p.type==='SUPPLIER',sub=[];if(p.phone)sub.push('📞 '+escapeHtml(p.phone));if(p.gstin)sub.push('GST: '+escapeHtml(p.gstin));if(p.address)sub.push('📍 '+escapeHtml(p.address)); return `<div onclick="openPartyLedger('${p.id}')" class="bg-white rounded-xl p-3 border shadow-sm flex justify-between items-center gap-2 cursor-pointer"><div class="flex-1 min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><span class="font-bold text-xs sm:text-sm">${escapeHtml(p.name)}</span><span class="text-[9px] px-1.5 py-0.5 rounded font-bold ${isS?'bg-amber-100 text-amber-800':'bg-blue-100 text-blue-800'}">${isS?'SUPPLIER':'CUSTOMER'}</span></div><p class="text-[11px] text-slate-500 mt-0.5 truncate">${sub.length?sub.join(' | '):'Tap karke Khata dekhein'}</p></div><div class="text-right whitespace-nowrap"><p class="text-[10px] text-slate-500">${isS?'Dena':'Lena'}</p><p class="font-extrabold text-sm ${balance>0?(isS?'text-red-600':'text-emerald-700'):'text-slate-600'}">${formatINR(balance)}</p></div></div>`;}).join('');
+  }
+
+  function openAddPartyModal(def='CUSTOMER', fromSB=false, editObj=null) { returnToSellBillOnNewParty=fromSB; document.getElementById('apModalTitle').textContent=editObj?'✏️ Party Edit':'👤 Nayi Party Add'; document.getElementById('apEditId').value=editObj?editObj.id:''; document.getElementById('apType').value=editObj?editObj.type:def; document.getElementById('apName').value=editObj?editObj.name:''; document.getElementById('apPhone').value=editObj?(editObj.phone||''):''; document.getElementById('apGstin').value=editObj?(editObj.gstin||''):''; document.getElementById('apAddress').value=editObj?(editObj.address||''):''; document.getElementById('apOpen').value=editObj?(editObj.openingBalance||0):0; document.getElementById('addPartyModal').classList.remove('hidden'); }
+  function closeAddPartyModal() { document.getElementById('addPartyModal').classList.add('hidden'); }
+  function saveNewParty() {
+    const name=document.getElementById('apName').value.trim().toUpperCase(); if(!name)return alert('Party Name daalein!');
+    const eid=document.getElementById('apEditId').value, payload={name,type:document.getElementById('apType').value,phone:document.getElementById('apPhone').value.trim(),gstin:document.getElementById('apGstin').value.trim().toUpperCase(),address:document.getElementById('apAddress').value.trim(),openingBalance:Number(document.getElementById('apOpen').value)||0};
+    let saved=null;
+    if(eid){const i=parties.findIndex(p=>p.id===eid);if(i!==-1){parties[i]={...parties[i],...payload};saved=parties[i];}}
+    else{saved={id:'p_'+Date.now(),...payload};parties.push(saved);}
+    cloudUpsert('party', saved); closeAddPartyModal(); saveAllState();
+    if(activeLedgerPartyId&&eid===activeLedgerPartyId)openPartyLedger(eid); if(returnToSellBillOnNewParty){populateSellBillPartyDropdown(saved.id);returnToSellBillOnNewParty=false;}
+  }
+  function editActiveParty() { const p=parties.find(x=>x.id===activeLedgerPartyId); if(p)openAddPartyModal(p.type,false,p); }
+
+  function openPartyLedger(pid) {
+    if(!isOwner)return; activeLedgerPartyId=pid; const p=parties.find(x=>x.id===pid); if(!p)return;
+    const {totalBills,totalPaid,balance}=getPartyBalance(pid), isS=p.type==='SUPPLIER', sMap=getSettledPaidMap(pid,p.type);
+    document.getElementById('plName').textContent=p.name; document.getElementById('plMeta').textContent=`${isS?'Supplier':'Customer'}${p.phone?' | 📞 '+p.phone:''}${p.gstin?' | GST: '+p.gstin:''}`; document.getElementById('plExtra').textContent=p.address?'📍 '+p.address:'';
+    document.getElementById('plBills').textContent=formatINR(totalBills+(Number(p.openingBalance)||0)); document.getElementById('plPaid').textContent=formatINR(totalPaid); document.getElementById('plBalLabel').textContent=isS?'Dena Baki':'Lena Baki';
+    document.getElementById('plBalance').textContent=formatINR(balance); document.getElementById('plBalance').className=`font-extrabold text-sm ${balance>0?(isS?'text-red-600':'text-emerald-700'):'text-slate-700'}`;
+    document.getElementById('plActionBtns').innerHTML=isS?`<button onclick="openPaymentModal()" class="bg-blue-600 text-white font-bold py-2 rounded-xl">💸 Payment</button><button onclick="closePartyLedger();openScannerModal('${p.id}')" class="bg-amber-500 text-slate-950 font-bold py-2 rounded-xl">📸 Bill Scan</button><button onclick="sharePartyWhatsApp()" class="bg-emerald-600 text-white font-bold py-2 rounded-xl">📲 WhatsApp</button>`:`<button onclick="openPaymentModal()" class="bg-blue-600 text-white font-bold py-2 rounded-xl">💵 Jama Mila</button><button onclick="closePartyLedger();openSellBillModal('${p.id}')" class="bg-emerald-600 text-white font-bold py-2 rounded-xl">🧾 Sell Bill</button><button onclick="sharePartyWhatsApp()" class="bg-slate-800 text-white font-bold py-2 rounded-xl">📲 WhatsApp</button>`;
+    const rows=[]; if(Number(p.openingBalance)>0)rows.push({date:'Opening',title:'Purana Baki',amt:p.openingBalance,isPay:false});
+    (isS?purchases:salesBills).filter(b=>b.partyId===pid).forEach(b=>{const sp=sMap[b.id]??(Number(b.paidAmount)||0);rows.push({date:b.date,title:`${isS?'Purchase':'Sell'} #${b.invoiceNo||b.billNo}`,amt:b.grandTotal,isPaid:(Number(b.grandTotal)||0)-sp<=0.5,isPay:false});});
+    payments.filter(pm=>pm.partyId===pid).forEach(pm=>rows.push({date:pm.date,title:`Payment (${pm.mode})${pm.note?' - '+pm.note:''}`,amt:pm.amount,isPay:true,payId:pm.id}));
+    document.getElementById('plHistoryBody').innerHTML=!rows.length?'<p class="text-center text-slate-400 py-4">Koi hisab nahi hai.</p>':rows.map(r=>`<div class="border rounded-lg p-2.5 flex justify-between items-center ${r.isPay?'bg-emerald-50 border-emerald-200':'bg-white'}"><div><p class="font-bold">${escapeHtml(r.title)} ${!r.isPay?(r.isPaid?'<span class="text-[10px] text-emerald-600">✅ Paid</span>':'<span class="text-[10px] text-red-600">• Baki</span>'):''}</p><p class="text-[10px] text-slate-500">📅 ${escapeHtml(r.date)}</p></div><div class="flex items-center gap-2"><span class="font-extrabold ${r.isPay?'text-emerald-700':''}">${r.isPay?'− ':''}${formatINR(r.amt)}</span>${r.payId?`<button onclick="deletePayment('${r.payId}')" class="text-red-500">🗑️</button>`:''}</div></div>`).join('');
+    document.getElementById('partyLedgerModal').classList.remove('hidden');
+  }
+  function closePartyLedger() { document.getElementById('partyLedgerModal').classList.add('hidden'); }
+  function openPaymentModal(preBillId='', preBillNo='', preDue=0) {
+    const p=parties.find(x=>x.id===activeLedgerPartyId); if(!p)return; document.getElementById('pmTitle').textContent=p.type==='SUPPLIER'?'💸 Supplier ko Payment':'💵 Customer se Jama';
+    const bills=(p.type==='SUPPLIER'?purchases:salesBills).filter(b=>b.partyId===p.id), sMap=getSettledPaidMap(p.id,p.type), unpaid=bills.map(b=>({b,due:Math.max(0,(Number(b.grandTotal)||0)-(sMap[b.id]??(Number(b.paidAmount)||0)))})).filter(x=>x.due>0.5), sel=document.getElementById('pmBillSelect');
+    sel.innerHTML=`<option value="">💰 Direct Total Party Hisab</option>`+unpaid.map(({b,due})=>{const no=b.invoiceNo||b.billNo;return`<option value="${b.id}" data-billno="${escapeHtml(no)}" data-due="${due}" ${b.id===preBillId?'selected':''}>Bill #${escapeHtml(no)} (${b.date}) — Baki: ₹${Math.round(due)}</option>`;}).join('');
+    if(preBillId&&preDue>0){sel.value=preBillId;document.getElementById('pmAmount').value=Math.round(preDue);document.getElementById('pmNote').value='Bill '+preBillNo;} else {sel.value='';document.getElementById('pmAmount').value=Math.max(0,getPartyBalance(p.id).balance)||'';document.getElementById('pmNote').value='';}
+    document.getElementById('pmDate').value=todayStr(); document.getElementById('paymentModal').classList.remove('hidden');
+  }
+  function onPmBillSelectChange() { const sel=document.getElementById('pmBillSelect'), opt=sel.options[sel.selectedIndex]; if(sel.value){document.getElementById('pmAmount').value=Math.round(Number(opt.dataset.due)||0);document.getElementById('pmNote').value='Bill '+(opt.dataset.billno||'');} else{document.getElementById('pmAmount').value=Math.max(0,getPartyBalance(activeLedgerPartyId).balance)||'';document.getElementById('pmNote').value='';} }
+  function closePaymentModal() { document.getElementById('paymentModal').classList.add('hidden'); }
+  function savePaymentEntry() { const a=Number(document.getElementById('pmAmount').value)||0; if(a<=0)return alert('Amount daalein!'); const pm={id:'pay_'+Date.now(),partyId:activeLedgerPartyId,billId:document.getElementById('pmBillSelect').value||'',amount:a,mode:document.getElementById('pmMode').value,date:document.getElementById('pmDate').value||todayStr(),note:document.getElementById('pmNote').value.trim()}; payments.unshift(pm); cloudUpsert('pay',pm); closePaymentModal(); saveAllState(); if(!document.getElementById('partyLedgerModal').classList.contains('hidden'))openPartyLedger(activeLedgerPartyId); }
+  function deletePayment(id) { if(confirm('Payment delete karein?')){payments=payments.filter(x=>x.id!==id);cloudDelete(id);saveAllState();openPartyLedger(activeLedgerPartyId);} }
+  function sharePartyWhatsApp() { const p=parties.find(x=>x.id===activeLedgerPartyId); if(!p)return; const {totalBills,totalPaid,balance}=getPartyBalance(p.id); window.open(`https://wa.me/${p.phone?'91'+p.phone.replace(/\D/g,'').slice(-10):''}?text=${encodeURIComponent(`*BHARAT AUTO TRADERS*\nParty: ${p.name}\nTotal: ${formatINR(totalBills)}\nPaid: ${formatINR(totalPaid)}\n*${p.type==='SUPPLIER'?'Dena Baki':'Lena Baki'}: ${formatINR(balance)}*`)}`,'_blank'); }
+
+  // --- SELL ---
+  function populateSellBillPartyDropdown(s='party_cash') { document.getElementById('sellBillPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}" ${c.id===s?'selected':''}>${escapeHtml(c.name)}</option>`).join(''); }
+  function openSellBillModal(p='party_cash') { if(!isOwner&&!shopConfig.staffCanSell)return; sellCart=[]; populateSellBillPartyDropdown(p||'party_cash'); document.getElementById('sbDate').value=todayStr(); document.getElementById('sellBillPartSearch').value=''; document.getElementById('sellBillSuggestions').classList.add('hidden'); document.getElementById('sbPaidAmount').value='0'; renderSellCart(); document.getElementById('sellBillModal').classList.remove('hidden'); }
+  function closeSellBillModal() { document.getElementById('sellBillModal').classList.add('hidden'); }
+  function renderSellBillSearchSuggestions() { const q=document.getElementById('sellBillPartSearch').value.trim(),box=document.getElementById('sellBillSuggestions'); if(!q){box.classList.add('hidden');return;} const hits=inventory.map(item=>({item,score:scoreItemMatch(item,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,6); box.innerHTML=!hits.length?'<div class="p-2 text-slate-400">Nahi mila</div>':hits.map(({item})=>`<div onclick="addToSellCart('${item.id}')" class="p-2 hover:bg-emerald-50 cursor-pointer flex justify-between items-center ${item.qty<=0?'opacity-50':''}"><div><p class="font-bold">${escapeHtml(item.name)}</p><p class="text-[10px] text-slate-500">Part: ${escapeHtml(item.partNo||'-')} | Qty: <b>${item.qty}</b></p></div><span class="font-extrabold text-emerald-700">${item.qty>0?'₹'+(item.sellPrice||calcSellPrice(item.netCost,defaultProfitPct))+' +':'0 Stock'}</span></div>`).join(''); box.classList.remove('hidden'); }
+  function addToSellCart(pid) { const it=inventory.find(x=>x.id===pid); if(!it)return; if((Number(it.qty)||0)<=0)return alert('⚠️ Stock mein 0 hai!'); document.getElementById('sellBillSuggestions').classList.add('hidden'); document.getElementById('sellBillPartSearch').value=''; const ex=sellCart.find(c=>c.partId===pid); if(ex){if(ex.qty+1>it.qty)return alert(`Sirf ${it.qty} pcs hain!`);ex.qty++;} else sellCart.push({partId:it.id,name:it.name,partNo:it.partNo||'',maxQty:it.qty,qty:1,unitCost18:calcWith18(it.netCost),unitSell:it.sellPrice||calcSellPrice(it.netCost,it.profitPct??defaultProfitPct),netCost:it.netCost,profitPct:it.profitPct??defaultProfitPct,rack:it.rack||'',supplierHistory:it.supplierHistory||[]}); renderSellCart(true); }
+  function renderSellCart(ap=false) { document.getElementById('sellCartCount').textContent=sellCart.length; let g=0,p=0; document.getElementById('sellCartBody').innerHTML=!sellCart.length?'<div class="border border-dashed rounded-xl p-4 text-center text-slate-400">Upar se search karein</div>':sellCart.map((c,i)=>{const lt=c.qty*c.unitSell,lp=(c.unitSell-c.unitCost18)*c.qty;g+=lt;p+=lp;return`<div class="border rounded-xl p-2 bg-slate-50 flex flex-wrap items-center justify-between gap-2"><div class="flex-1 min-w-[140px]"><p class="font-bold">${escapeHtml(c.name)}</p><p class="text-[10px] text-slate-500">Stock: ${c.maxQty}</p></div><div class="flex items-center gap-1.5"><input type="number" min="1" max="${c.maxQty}" value="${c.qty}" onchange="updateCartQty(${i},this.value)" class="w-12 border rounded p-1 text-center font-bold bg-white" /><span>×</span><input type="number" value="${c.unitSell}" onchange="sellCart[${i}].unitSell=Number(this.value)||0;renderSellCart(true);" class="w-16 border rounded p-1 text-center font-bold text-emerald-700 bg-white" /><span class="font-extrabold w-14 text-right">₹${lt}</span><button onclick="sellCart.splice(${i},1);renderSellCart(true);" class="text-red-500 font-bold px-1">✕</button></div></div>`;}).join(''); document.getElementById('sbGrandTotal').textContent=formatINR(g); document.getElementById('sbTotalProfit').textContent=isOwner?formatINR(p):'-'; if(ap)document.getElementById('sbPaidAmount').value=g; updateSellBillDue(); }
+  function updateCartQty(i,v) { const q=Math.max(1,Number(v)||1); if(q>sellCart[i].maxQty){alert(`Sirf ${sellCart[i].maxQty} pcs!`);sellCart[i].qty=sellCart[i].maxQty;}else sellCart[i].qty=q; renderSellCart(true); }
+  function setSellBillPaidMode(m) { document.getElementById('sbPaidAmount').value=m==='FULL'?sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0):0; updateSellBillDue(); }
+  function updateSellBillDue() { const g=sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0),p=Number(document.getElementById('sbPaidAmount').value)||0; document.getElementById('sbDueAmount').textContent=formatINR(Math.max(0,g-p)); }
+  function saveSellBill() {
+    if(!sellCart.length)return alert('Part jodein!');
+    const party=parties.find(p=>p.id===document.getElementById('sellBillPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
+    const g=sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0), prof=+sellCart.reduce((s,c)=>s+(c.unitSell-c.unitCost18)*c.qty,0).toFixed(2), paid=Number(document.getElementById('sbPaidAmount').value)||0, dt=document.getElementById('sbDate').value.trim()||todayStr();
+    const touched=[]; sellCart.forEach(c=>{const inv=inventory.find(x=>x.id===c.partId);if(inv){inv.qty=Math.max(0,(Number(inv.qty)||0)-c.qty);touched.push(inv);}});
+    const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:g,paidAmount:paid,totalProfit:prof,items:sellCart.map(c=>({...c,total:c.qty*c.unitSell,profit:+((c.unitSell-c.unitCost18)*c.qty).toFixed(2)}))};
+    salesBills.unshift(bill); cloudUpsert('inv',touched); cloudUpsert('sell',bill); closeSellBillModal(); saveAllState(); openSellBillReceiptModal(bill.id);
+  }
+
+  function openSellModal(id) {
+    if(!isOwner&&!shopConfig.staffCanSell)return; const it=inventory.find(x=>x.id===id); if(!it)return;
+    if((Number(it.qty)||0)<=0)return alert('⚠️ Stock mein 0 hai!');
+    document.getElementById('sellPartId').value=id; document.getElementById('sPartName').textContent=it.name; document.getElementById('sAvailQty').textContent=it.qty;
+    document.getElementById('sCost18').textContent=(isOwner||shopConfig.staffSeeCost)?('₹'+calcWith18(it.netCost).toFixed(2)):'-';
+    document.getElementById('sDate').value=todayStr(); document.getElementById('sQty').value=1; document.getElementById('sQty').max=it.qty;
+    document.getElementById('sPrice').value=it.sellPrice||calcSellPrice(it.netCost,it.profitPct??defaultProfitPct);
+    document.getElementById('sPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    updateSellSummary(); document.getElementById('sellModal').classList.remove('hidden');
+  }
+  function closeSellModal() { document.getElementById('sellModal').classList.add('hidden'); }
+  function updateSellSummary() { const it=inventory.find(x=>x.id===document.getElementById('sellPartId').value); if(!it)return; const q=Number(document.getElementById('sQty').value)||0, p=Number(document.getElementById('sPrice').value)||0, tot=q*p; document.getElementById('sTotalAmt').textContent=formatINR(tot); document.getElementById('sProfitAmt').textContent=isOwner?('₹'+((p-calcWith18(it.netCost))*q).toFixed(0)):'-'; document.getElementById('sPaidAmt').value=tot; }
+  function confirmQuickSale() {
+    const it=inventory.find(x=>x.id===document.getElementById('sellPartId').value); if(!it)return;
+    const q=Number(document.getElementById('sQty').value)||0, p=Number(document.getElementById('sPrice').value)||0; if(q<=0||q>it.qty)return alert(`Sirf ${it.qty} pcs hain!`);
+    const party=parties.find(x=>x.id===document.getElementById('sPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
+    const c18=calcWith18(it.netCost), tot=q*p, prof=+((p-c18)*q).toFixed(2), paid=Number(document.getElementById('sPaidAmt').value)||0, dt=document.getElementById('sDate').value.trim()||todayStr();
+    it.qty=Math.max(0,(Number(it.qty)||0)-q);
+    const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:tot,paidAmount:paid,totalProfit:prof,items:[{partId:it.id,name:it.name,partNo:it.partNo||'',qty:q,unitCost18:c18,unitSell:p,total:tot,profit:prof,netCost:it.netCost,profitPct:it.profitPct??defaultProfitPct,rack:it.rack||'',supplierHistory:it.supplierHistory||[]}]};
+    salesBills.unshift(bill); cloudUpsert('inv',it); cloudUpsert('sell',bill); closeSellModal(); saveAllState(); openSellBillReceiptModal(bill.id);
+  }
+
+  function viewBillDetail(kind, id) {
+    const b=kind==='PUR'?purchases.find(x=>x.id===id):salesBills.find(x=>x.id===id); if(!b)return;
+    const billNo=b.invoiceNo||b.billNo, settled=getSettledForBill(kind,b), due=Math.max(0,(Number(b.grandTotal)||0)-settled);
+    document.getElementById('bdTitle').textContent=`${kind==='PUR'?'📥 Purchase':'💰 Sell'} #${billNo}`;
+    document.getElementById('bdBody').innerHTML=`<div class="bg-slate-50 p-2.5 rounded-xl border"><p class="font-bold text-sm">${escapeHtml(b.partyName)}</p><p>📅 <b>${escapeHtml(b.date)}</b> | Total: <b>${formatINR(b.grandTotal)}</b> | Paid: <b class="text-emerald-700">${formatINR(settled)}</b> | Baki: <b class="${due>0.5?'text-red-600':'text-emerald-600'}">${due>0.5?formatINR(due):'✅ Paid'}</b></p></div><div class="divide-y border rounded-xl">${b.items.map(it=>`<div class="p-2 flex justify-between"><div><p class="font-bold">${escapeHtml(it.name)}</p><p class="text-[10px] text-slate-500">${it.partNo?escapeHtml(it.partNo)+' | ':''}Qty: <b>${it.qty}</b> × ₹${kind==='PUR'?calcWith18(it.netCost).toFixed(0):it.unitSell}</p></div><span class="font-bold">₹${kind==='PUR'?Math.round(calcWith18(it.netCost)*it.qty):it.total}</span></div>`).join('')}</div>`;
+    const payBtn = (isOwner && due > 0.5) ? `<button onclick="document.getElementById('billDetailModal').classList.add('hidden');activeLedgerPartyId='${b.partyId}';openPaymentModal('${b.id}','${escapeHtml(billNo)}',${due})" class="bg-emerald-600 text-white font-bold py-2 px-3 rounded-xl text-xs">💸 Pay Bill</button>` : '';
+    document.getElementById('bdFooter').innerHTML=kind==='SELL'?`${payBtn}<button onclick="document.getElementById('billDetailModal').classList.add('hidden');openSellBillReceiptModal('${b.id}')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">🧾 Photo / Print</button>${isOwner?`<button onclick="undoSellBill('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">↩️</button>`:''}`:`${payBtn}<button onclick="openPartyLedger('${b.partyId}');document.getElementById('billDetailModal').classList.add('hidden')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">👤 Party Khata</button><button onclick="deletePurchaseRecord('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">🗑️</button>`;
+    document.getElementById('billDetailModal').classList.remove('hidden');
+  }
+  function shareSellBillWhatsApp(id) { const b=salesBills.find(x=>x.id===id); if(!b)return; const p=parties.find(x=>x.id===b.partyId), s=getSettledForBill('SELL',b); let t=`*BHARAT AUTO TRADERS*\nBill: ${b.billNo} | Date: ${b.date}\nM/s. ${b.partyName}\n\n`; b.items.forEach((it,i)=>{t+=`${i+1}. ${it.name} (${it.qty} × ₹${it.unitSell}) = ₹${it.total}\n`;}); t+=`\n*Total: ₹${b.grandTotal}*\nPaid: ₹${Math.round(s)} | Baki: ₹${Math.max(0,Math.round(b.grandTotal-s))}`; window.open(`https://wa.me/${p&&p.phone?'91'+p.phone.replace(/\D/g,'').slice(-10):''}?text=${encodeURIComponent(t)}`,'_blank'); }
+  function undoSellBill(id) {
+    if(!isOwner)return; const b=salesBills.find(x=>x.id===id); if(!b||!confirm(`Bill #${b.billNo} cancel karein?`))return; const touched=[];
+    b.items.forEach(it=>{const inv=inventory.find(x=>x.id===it.partId)||findMatchingInventoryItem(it.name,it.partNo);if(inv){inv.qty=(Number(inv.qty)||0)+(Number(it.qty)||0);touched.push(inv);}else{const ni={id:it.partId||('id_'+Date.now()),name:it.name,partNo:it.partNo||'',qty:Number(it.qty)||1,netCost:Number(it.netCost)||0,profitPct:it.profitPct??defaultProfitPct,sellPrice:Number(it.unitSell)||0,rack:it.rack||'',supplierHistory:it.supplierHistory||[]};inventory.unshift(ni);touched.push(ni);}});
+    salesBills=salesBills.filter(x=>x.id!==id); cloudUpsert('inv',touched); cloudDelete(id); document.getElementById('billDetailModal').classList.add('hidden'); saveAllState();
+  }
+  function deletePurchaseRecord(id) { if(!isOwner)return; if(confirm('Sirf Purchase Bill delete karein?')){purchases=purchases.filter(x=>x.id!==id);cloudDelete(id);document.getElementById('billDetailModal').classList.add('hidden');saveAllState();} }
+
+  // --- PURCHASE BILL SCANNER ---
+  function populatePurSupplierDropdown(dN='',dP='',dG='',dA='') {
+    const sel=document.getElementById('purPartySelect'),sups=parties.filter(p=>p.type==='SUPPLIER'); let m=forcedSupplierIdForScan?sups.find(s=>s.id===forcedSupplierIdForScan):null; if(!m&&dN)m=sups.find(s=>s.name.toUpperCase()===dN.toUpperCase());
+    sel.innerHTML=`<option value="NEW">🆕 Naya Supplier...</option>`+sups.map(s=>`<option value="${s.id}" ${m&&m.id===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('');
+    if(!m){sel.value='NEW';document.getElementById('purNewSupplierName').classList.remove('hidden');document.getElementById('purNewSupplierName').value=dN||'';document.getElementById('purSupplierPhone').value=dP||'';document.getElementById('purSupplierGstin').value=dG||'';document.getElementById('purSupplierAddress').value=dA||'';}
+    else{sel.value=m.id;document.getElementById('purNewSupplierName').classList.add('hidden');document.getElementById('purSupplierPhone').value=m.phone||dP||'';document.getElementById('purSupplierGstin').value=m.gstin||dG||'';document.getElementById('purSupplierAddress').value=m.address||dA||'';}
+  }
+  function onPurPartySelectChange() { const v=document.getElementById('purPartySelect').value,isN=v==='NEW'; document.getElementById('purNewSupplierName').classList.toggle('hidden',!isN); if(!isN){const s=parties.find(p=>p.id===v);if(s){if(s.phone)document.getElementById('purSupplierPhone').value=s.phone;if(s.gstin)document.getElementById('purSupplierGstin').value=s.gstin;if(s.address)document.getElementById('purSupplierAddress').value=s.address;}} }
+  function openScannerModal(preId='') { if(!isOwner)return; forcedSupplierIdForScan=preId||''; document.getElementById('scannerModal').classList.remove('hidden'); document.getElementById('scanError').classList.add('hidden'); document.getElementById('previewProfitInput').value=defaultProfitPct; }
+  function closeScannerModal() { document.getElementById('scannerModal').classList.add('hidden'); }
+  function recalculatePendingCd() { const f=Math.max(0,1-(Number(document.getElementById('previewCdInput').value)||0)/100); pendingScanItems.forEach(it=>{it.netCost=+(it.rawExcl*f).toFixed(2);}); renderPreviewTable(); }
+  function attachMatchesToPending() { pendingScanItems.forEach(it=>{const m=findMatchingInventoryItem(it.name,it.partNo);if(m){it.matchedId=m.id;it.oldQty=Number(m.qty)||0;it.oldCost=Number(m.netCost)||0;if(!it.rack&&m.rack)it.rack=m.rack;if(m.profitPct!==undefined)it.profitPct=m.profitPct;}else it.matchedId=null;}); }
+  function loadSampleBillPreview() { openScannerModal(forcedSupplierIdForScan); document.getElementById('scanError').classList.add('hidden'); const p=Number(document.getElementById('previewProfitInput').value)||defaultProfitPct; document.getElementById('previewCdInput').value=0; populatePurSupplierDropdown('SHRI NEMINATH MARINE SPARES','9173516565','24ADJFS0308P1ZV','Gondal Road, Rajkot'); document.getElementById('purInvoiceNo').value='GT/10951'; document.getElementById('purBillDate').value='18/11/2026'; document.getElementById('purGrandTotal').value='53452'; document.getElementById('purPaidAmount').value='0'; pendingScanItems=[{name:"KIR SANTRO MAIN STD",partNo:"M152000S",qty:2,rawExcl:356.78,rack:"A-1"},{name:"GOETZE MP KIT SWIFT DIESEL",partNo:"3459MP",qty:2,rawExcl:4471.19,rack:"B-1"}].map(it=>({...it,netCost:it.rawExcl,profitPct:p})); attachMatchesToPending(); recalculatePendingCd(); document.getElementById('usedModelBadge').textContent='Demo Bill'; }
+  function applyProfitToPreview(v) { const p=Number(v)||0; pendingScanItems.forEach(it=>it.profitPct=p); renderPreviewTable(); }
+  function removePreviewRow(idx) { pendingScanItems.splice(idx,1); renderPreviewTable(); }
+  function renderPreviewTable() {
+    document.getElementById('previewSection').classList.remove('hidden'); document.getElementById('previewCount').textContent=pendingScanItems.length;
+    document.getElementById('previewTableBody').innerHTML=pendingScanItems.map((it,idx)=>{const w18=calcWith18(it.netCost),sellP=calcSellPrice(it.netCost,it.profitPct),badge=it.matchedId?`<div class="text-[10px] text-blue-700 font-semibold">🔄 ${it.oldQty}+${it.qty}=${it.oldQty+Number(it.qty)}</div>`:`<div class="text-[10px] text-emerald-700">🆕 New</div>`;return`<tr class="${it.matchedId?'bg-blue-50/40':''}"><td class="p-1.5"><input type="text" value="${escapeHtml(it.name)}" onchange="pendingScanItems[${idx}].name=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-full border rounded px-1 py-0.5 text-xs uppercase font-medium" />${badge}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.partNo||'')}" onchange="pendingScanItems[${idx}].partNo=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-20 border rounded px-1 py-0.5 text-xs font-mono uppercase" /></td><td class="p-1.5"><input type="number" value="${it.qty}" onchange="pendingScanItems[${idx}].qty=Number(this.value)||1;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold" /></td><td class="p-1.5"><input type="number" step="0.01" value="${Number(it.netCost||0).toFixed(2)}" onchange="pendingScanItems[${idx}].netCost=Number(this.value)||0;renderPreviewTable();" class="w-18 border rounded px-1 py-0.5 text-xs" /></td><td class="p-1.5 font-semibold text-blue-700">₹${w18.toFixed(2)}</td><td class="p-1.5"><input type="number" value="${it.profitPct}" onchange="pendingScanItems[${idx}].profitPct=Number(this.value)||0;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold text-amber-700" /></td><td class="p-1.5 font-bold text-emerald-700">₹${sellP}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.rack||'')}" onchange="pendingScanItems[${idx}].rack=this.value.toUpperCase()" class="w-12 border rounded px-1 py-0.5 text-xs uppercase" /></td><td class="p-1.5"><button onclick="removePreviewRow(${idx})" class="text-red-500 font-bold">✕</button></td></tr>`;}).join('');
+  }
+  function savePreviewToStock() {
+    const selVal=document.getElementById('purPartySelect').value,sP=document.getElementById('purSupplierPhone').value.trim(),sG=document.getElementById('purSupplierGstin').value.trim().toUpperCase(),sA=document.getElementById('purSupplierAddress').value.trim();
+    let sup=selVal==='NEW'?findOrCreateParty(document.getElementById('purNewSupplierName').value.trim().toUpperCase(),'SUPPLIER',sP,sG,sA):parties.find(p=>p.id===selVal);
+    if(!sup)return alert('Supplier Name likhein!'); if(selVal!=='NEW'){if(sP)sup.phone=sP;if(sG)sup.gstin=sG;if(sA)sup.address=sA;}
+    const invNo=document.getElementById('purInvoiceNo').value.trim().toUpperCase()||('PUR-'+(purchases.length+1)),bDate=document.getElementById('purBillDate').value.trim()||todayStr();
+    const grandTotal=Number(document.getElementById('purGrandTotal').value)||Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*(Number(it.qty)||0),0)),paidAmount=Number(document.getElementById('purPaidAmount').value)||0;
+    const touched=[];
+    pendingScanItems.forEach(ni=>{
+      if((Number(ni.qty)||0)<=0)return; const sellP=calcSellPrice(ni.netCost,ni.profitPct),hE={supplier:sup.name,billNo:invNo,date:bDate,qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0};
+      let ex=ni.matchedId?inventory.find(x=>x.id===ni.matchedId):findMatchingInventoryItem(ni.name,ni.partNo);
+      if(ex){ex.qty=(Number(ex.qty)||0)+(Number(ni.qty)||0);ex.netCost=Number(ni.netCost)||0;ex.profitPct=Number(ni.profitPct)||defaultProfitPct;ex.sellPrice=sellP;ex.lastSupplier=sup.name;ex.lastBillNo=invNo;ex.lastBillDate=bDate;if(!Array.isArray(ex.supplierHistory))ex.supplierHistory=[];ex.supplierHistory.unshift(hE);if(ni.rack&&!ex.rack)ex.rack=ni.rack;if(ni.partNo&&!ex.partNo)ex.partNo=ni.partNo.toUpperCase();touched.push(ex);}
+      else{ex={id:'id_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),name:ni.name.toUpperCase(),partNo:(ni.partNo||'').toUpperCase(),qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0,profitPct:Number(ni.profitPct)||defaultProfitPct,sellPrice:sellP,rack:(ni.rack||'').toUpperCase(),lastSupplier:sup.name,lastBillNo:invNo,lastBillDate:bDate,supplierHistory:[hE]};inventory.unshift(ex);touched.push(ex);}
+    });
+    const pur={id:'pur_'+Date.now(),partyId:sup.id,partyName:sup.name,invoiceNo:invNo,date:bDate,grandTotal,paidAmount,items:pendingScanItems.map(it=>({name:it.name,partNo:it.partNo,qty:it.qty,netCost:it.netCost}))};
+    purchases.unshift(pur); cloudUpsert('party',sup); cloudUpsert('inv',touched); cloudUpsert('pur',pur);
+    pendingScanItems=[]; forcedSupplierIdForScan=''; document.getElementById('previewSection').classList.add('hidden'); closeScannerModal(); saveAllState();
+    alert(`✅ Party (${sup.name}) + Bill #${invNo} + Stock save & sync ho gaya!`);
+  }
+
+  // --- AI FILE PREP & GEMINI ---
+  function fileToBase64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('File read error'));r.readAsDataURL(f);});}
+  async function prepareFileForAI(f){if(f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=1700;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.85).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
+  async function callGeminiWithFallback(parts, statusEl) {
+    if(!navigator.onLine)throw new Error('Internet band hai! AI Scan ke liye Net chalu karein.');
+    const apiKey=localStorage.getItem(API_KEY_STORAGE); if(!apiKey)throw new Error('Pehle ⚙️ mein Gemini API Key daalein.');
+    let lastError='Timeout';
+    for(const model of AI_MODELS){if(statusEl)statusEl.textContent=`AI padh raha hai (${model})...`;const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),22000);try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({contents:[{parts}],generationConfig:{response_mime_type:"application/json",temperature:0.1}})});clearTimeout(timer);const data=await res.json();if(res.ok)return{data,model};lastError=data.error?.message||`HTTP ${res.status}`;if(res.status===400&&lastError.toLowerCase().includes('api key'))throw new Error(lastError);}catch(e){clearTimeout(timer);lastError=e.name==='AbortError'?`${model} timeout`:e.message;if(lastError.toLowerCase().includes('api key'))throw new Error(lastError);}}
+    throw new Error(lastError);
+  }
+
+  async function handleRealBillUpload(event) {
+    const files=Array.from(event.target.files||[]); if(!files.length)return;
+    const errBox=document.getElementById('scanError'), loadingBox=document.getElementById('scanLoading'), loadingText=document.getElementById('scanLoadingText');
+    errBox.classList.add('hidden'); loadingBox.classList.remove('hidden'); document.getElementById('previewSection').classList.add('hidden');
+    try {
+      loadingText.textContent=`${files.length} file taiyar ho rahi hai...`; const fileParts=[];
+      for(const f of files){const{mimeType,base64Data}=await prepareFileForAI(f);fileParts.push({inline_data:{mime_type:mimeType,data:base64Data}});}
+      const prompt=`Extract SELLER/SUPPLIER details + invoice header + all spare part line items across all pages. Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SELLER details! Header: "supplierName","supplierPhone","supplierGstin","supplierAddress","invoiceNo","invoiceDate"(DD/MM/YYYY),"billGrandTotal". Ignore EXPENSES, FREIGHT, PACKING, ROUND OFF. Put Part No below Name into "partNo". All bills are 18% GST and rate is before GST; extract "name","partNo","qty","rate","discount","scheme","gst"(18),"taxableAmount","netAmount","ratesAlreadyIncludeGst"(false unless MRP). Return ONLY JSON.`;
+      const {data,model}=await callGeminiWithFallback([{text:prompt},...fileParts],loadingText);
+      const parsed=JSON.parse((data.candidates?.[0]?.content?.parts?.[0]?.text||'{}').replace(/```json|```/g,'').trim()), itemsArray=Array.isArray(parsed)?parsed:(parsed.items||[]);
+      if(!itemsArray.length)throw new Error('Bill mein items nahi mile.');
+      populatePurSupplierDropdown(parsed.supplierName||'',parsed.supplierPhone||'',parsed.supplierGstin||'',parsed.supplierAddress||'');
+      document.getElementById('purInvoiceNo').value=parsed.invoiceNo||''; document.getElementById('purBillDate').value=parsed.invoiceDate||todayStr(); document.getElementById('purPaidAmount').value='0';
+      const p=Number(document.getElementById('previewProfitInput').value)||defaultProfitPct; document.getElementById('previewCdInput').value=0;
+      pendingScanItems=itemsArray.map(it=>{const qty=Number(it.qty)||1,rate=Number(it.rate)||0,disc=Number(it.discount)||0,sch=Number(it.scheme)||0,tax=Number(it.taxableAmount)||0,net=Number(it.netAmount)||0,gst=Number(it.gst)||18,pre=Math.max(0,(rate*qty)-disc-sch);let rawExcl=0;if(tax>0){const adj=(sch>0&&Math.abs(tax-rate*qty)<1)?(tax-sch):tax;rawExcl=Math.max(0,adj)/qty;}else if(parsed.ratesAlreadyIncludeGst===true)rawExcl=((net>0?net:pre)/qty)/(1+gst/100);else rawExcl=pre/qty;return{name:String(it.name||'PART').trim(),partNo:String(it.partNo||'').trim(),qty,rawExcl:+rawExcl.toFixed(2),netCost:+rawExcl.toFixed(2),profitPct:p,rack:''};});
+      attachMatchesToPending(); recalculatePendingCd();
+      document.getElementById('purGrandTotal').value=Number(parsed.billGrandTotal)>0?parsed.billGrandTotal:Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*it.qty,0));
+      document.getElementById('usedModelBadge').textContent=model;
+    } catch(err){errBox.textContent='❌ '+err.message;errBox.classList.remove('hidden');} finally{loadingBox.classList.add('hidden');event.target.value='';}
+  }
+
+  // --- PART PHOTO SCAN & AUDIT ---
+  async function extractPartDetailsFromPhoto(f,st){const{mimeType,base64Data}=await prepareFileForAI(f);const{data}=await callGeminiWithFallback([{text:'Look at this auto spare part/box photo. Extract JSON: {"partNo":"","name":"","mrp":0}'},{inline_data:{mime_type:mimeType,data:base64Data}}],st);const p=JSON.parse((data.candidates?.[0]?.content?.parts?.[0]?.text||'{}').replace(/```json|```/g,'').trim());return{partNo:String(p.partNo||'').trim().toUpperCase(),name:String(p.name||'').trim().toUpperCase(),mrp:Number(p.mrp)||0};}
+  function findMatchesForBoxScan(pNo,name){const cl=(pNo||'').replace(/[\s\-/]/g,'');return inventory.map(it=>{let s=0;const ip=(it.partNo||'').toUpperCase().replace(/[\s\-/]/g,'');if(cl&&ip){if(ip===cl)s=100;else if(cl.length>=4&&(ip.includes(cl)||cl.includes(ip)))s=90;}if(!s&&pNo)s=Math.max(s,scoreItemMatch(it,pNo));if(name)s=Math.max(s,scoreItemMatch(it,name));return{item:it,score:s};}).filter(x=>x.score>=55).sort((a,b)=>b.score-a.score);}
+
+  function openPartScannerModal() { document.getElementById('partScannerModal').classList.remove('hidden'); document.getElementById('partScanError').classList.add('hidden'); }
+  function closePartScannerModal() { document.getElementById('partScannerModal').classList.add('hidden'); }
+  async function handlePartPhotoScan(e) {
+    const f=e.target.files[0]; if(!f)return; const err=document.getElementById('partScanError'),box=document.getElementById('partScanPreviewBox'),load=document.getElementById('partScanLoading'),lT=document.getElementById('partScanLoadingText'),det=document.getElementById('partScanDetectedInfo'),res=document.getElementById('partScanResults');
+    err.classList.add('hidden'); res.innerHTML=''; document.getElementById('partScanThumb').src=URL.createObjectURL(f); box.classList.remove('hidden'); det.classList.add('hidden'); load.classList.remove('hidden');
+    try{lastPartScanQuery=await extractPartDetailsFromPhoto(f,lT);document.getElementById('detPartNo').textContent=lastPartScanQuery.partNo||'Nahi mila';document.getElementById('detName').textContent=lastPartScanQuery.name||'Nahi mila';if(lastPartScanQuery.mrp>0){document.getElementById('detMrp').textContent='₹'+lastPartScanQuery.mrp;document.getElementById('detMrpWrap').classList.remove('hidden');}else document.getElementById('detMrpWrap').classList.add('hidden');det.classList.remove('hidden');renderPartScanMatches();}
+    catch(er){err.textContent='❌ '+er.message;err.classList.remove('hidden');} finally{load.classList.add('hidden');e.target.value='';}
+  }
+  function renderPartScanMatches() {
+    const el=document.getElementById('partScanResults'),{partNo,name}=lastPartScanQuery;
+    if(!partNo&&!name){el.innerHTML='<div class="text-center text-xs text-slate-500 p-4 border rounded-xl">Saaf photo khinchein.</div>';return;}
+    const scored=findMatchesForBoxScan(partNo,name).slice(0,3), seeCost=isOwner||shopConfig.staffSeeCost, canSell=isOwner||shopConfig.staffCanSell;
+    let html=scored.length?`<p class="text-xs font-bold text-emerald-700">✅ Stock Mein Mila:</p>`+scored.map(({item})=>{
+      const w18=calcWith18(item.netCost), sellP=item.sellPrice||calcSellPrice(item.netCost,item.profitPct??defaultProfitPct), uSups=isOwner?getUniqueSuppliersForPart(item):[];
+      const costBox = seeCost ? `<div class="grid grid-cols-3 gap-2 bg-white p-2 rounded border text-center text-xs"><div>Net<br/><b>₹${Number(item.netCost).toFixed(2)}</b></div><div class="text-blue-700">With 18%<br/><b>₹${w18.toFixed(2)}</b></div><div class="text-emerald-700">Sell<br/><b>₹${sellP}</b></div></div>` : `<div class="bg-white p-2 rounded border text-center text-sm font-extrabold text-emerald-700">Sell Price: ₹${sellP}</div>`;
+      const actBtns = isOwner ? `<div class="grid grid-cols-3 gap-2"><button onclick="quickAddFromScan('${item.id}')" class="bg-blue-600 text-white font-bold py-2 rounded-lg text-xs">➕ Add</button><button onclick="openSellModal('${item.id}')" class="bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button><button onclick="openPartModal('${item.id}')" class="bg-slate-800 text-white font-bold py-2 rounded-lg text-xs">✏️ Edit</button></div>` : (canSell&&item.qty>0 ? `<button onclick="openSellModal('${item.id}')" class="w-full bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button>` : '');
+      return `<div class="border-2 border-emerald-400 bg-emerald-50/40 rounded-xl p-3 space-y-2"><div class="flex justify-between items-start"><div><p class="font-bold text-sm">${escapeHtml(item.name)}</p><p class="text-xs text-slate-600">Part: <b>${escapeHtml(item.partNo||'N/A')}</b> | Rack: <b>${escapeHtml(item.rack||'-')}</b></p></div><span class="px-2 py-0.5 rounded ${item.qty<=0?'bg-red-600':'bg-emerald-600'} text-white text-xs font-bold">Qty: ${item.qty}</span></div>${uSups.length?`<div class="flex flex-wrap gap-1">${uSups.map(u=>`<button onclick="openPartHistoryModal('${item.id}')" class="text-[10px] bg-white border px-1.5 py-0.5 rounded">🏢 ${escapeHtml(u.supplier)} (${escapeHtml(u.date||'-')})</button>`).join('')}</div>`:''}${costBox}${actBtns}</div>`;
+    }).join(''):`<div class="border-2 border-dashed border-amber-300 bg-amber-50 rounded-xl p-3 text-center text-xs font-bold text-amber-900">🆕 Stock Mein Nahi Hai</div>`;
+    el.innerHTML = html + (isOwner ? `<button onclick="addNewFromPhotoScan(lastPartScanQuery)" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl text-xs">➕ Is Photo Se Naya Part Add Karein</button>` : '');
+  }
+  function quickAddFromScan(id) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; const v=prompt(`"${it.name}" mein kitne add?`,"1"); if(v&&Number(v)>0){it.qty=Number(it.qty)+Number(v);cloudUpsert('inv',it);saveAllState();} }
+  function addNewFromPhotoScan(src) { if(!isOwner)return; const s=src||lastPartScanQuery; openPartModal(''); document.getElementById('mName').value=s.name||''; document.getElementById('mPartNo').value=s.partNo||''; if(s.mrp>0){document.getElementById('mMrpHintVal').textContent='₹'+s.mrp;document.getElementById('mMrpHint').classList.remove('hidden');} }
+  function addNewFromAuditText(q) { if(!isOwner)return; const txt=(q||document.getElementById('auditSearchInput').value||'').trim().toUpperCase(); openPartModal(''); if(txt){if(/\d/.test(txt)&&!txt.includes(' '))document.getElementById('mPartNo').value=txt;else document.getElementById('mName').value=txt;} }
+
+  function openAuditModal() { if(!isOwner)return; document.getElementById('auditSearchInput').value=''; lastAuditScan=null; lastDeletedItems=[]; document.getElementById('auditScanStatus').classList.add('hidden'); document.getElementById('auditUndoBox').classList.add('hidden'); setAuditFilter('PENDING'); document.getElementById('auditModal').classList.remove('hidden'); }
+  function closeAuditModal() { document.getElementById('auditModal').classList.add('hidden'); }
+  function setAuditFilter(m) { auditFilter=m; document.getElementById('tabAuditPending').className=m==='PENDING'?'px-2 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white':'px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border'; document.getElementById('tabAuditAll').className=m==='ALL'?'px-2 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white':'px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border'; renderAuditList(); }
+  function onAuditTextSearch() { lastAuditScan=null; document.getElementById('auditScanStatus').classList.add('hidden'); renderAuditList(); }
+  function clearAuditScan() { lastAuditScan=null; document.getElementById('auditSearchInput').value=''; document.getElementById('auditScanStatus').classList.add('hidden'); setAuditFilter('PENDING'); }
+  async function handleAuditPhotoScan(e) { const f=e.target.files[0];if(!f)return;const sb=document.getElementById('auditScanStatus'),st=document.getElementById('auditScanStatusText');sb.classList.remove('hidden');st.textContent='⏳ Photo padhi ja rahi hai...';try{lastAuditScan=await extractPartDetailsFromPhoto(f,st);document.getElementById('auditSearchInput').value=lastAuditScan.partNo||lastAuditScan.name||'';st.textContent=`📸 ${lastAuditScan.partNo||'-'} | ${lastAuditScan.name||'-'}`;setAuditFilter('ALL');}catch(er){st.textContent='❌ '+er.message;}finally{e.target.value='';} }
+  function renderAuditList() {
+    document.getElementById('auditProgressText').textContent=`${inventory.filter(i=>i.audited).length} / ${inventory.length}`;
+    const q=document.getElementById('auditSearchInput').value;
+    let items=lastAuditScan?findMatchesForBoxScan(lastAuditScan.partNo,lastAuditScan.name).map(x=>x.item):inventory.map(item=>({item,score:scoreItemMatch(item,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.item);
+    if(auditFilter==='PENDING'&&!lastAuditScan)items=items.filter(i=>!i.audited);
+    const body=document.getElementById('auditListBody');
+    if(!items.length){if(lastAuditScan)body.innerHTML=`<div class="bg-amber-50 border-2 border-dashed border-amber-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-amber-900">🆕 Audit Mein Nahi Mila</p><button onclick="addNewFromPhotoScan(lastAuditScan)" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else if(q.trim())body.innerHTML=`<div class="bg-blue-50 border-2 border-dashed border-blue-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-blue-900">🆕 "${escapeHtml(q)}" Nahi Mila</p><button onclick="addNewFromAuditText()" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else body.innerHTML=`<div class="text-center py-8 text-xs text-slate-500">${auditFilter==='PENDING'?'🎉 Sabhi check ho gaye!':'Koi item nahi hai.'}</div>`;return;}
+    body.innerHTML=items.map(it=>`<div class="bg-white rounded-xl p-3 border ${it.audited?'border-emerald-300':'border-slate-200'} space-y-2"><div class="flex justify-between"><div><p class="font-bold text-xs">${escapeHtml(it.name)}</p><p class="text-[11px] text-slate-500">Part: <b>${escapeHtml(it.partNo||'N/A')}</b> | Qty: <b>${it.qty}</b></p></div>${it.audited?'<span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">✅</span>':''}</div><div class="flex flex-wrap items-center gap-2"><span class="text-[11px]">Asli:</span><input id="aq_${it.id}" type="number" min="0" value="${it.qty}" class="w-14 border rounded px-1.5 py-1 text-xs font-bold text-center" /><span class="text-[11px]">Rack:</span><input id="ar_${it.id}" type="text" value="${escapeHtml(it.rack||'')}" class="w-14 border rounded px-1.5 py-1 text-xs uppercase" /><div class="ml-auto flex gap-1"><button onclick="markAuditZero('${it.id}')" class="bg-red-100 text-red-700 font-bold px-2 py-1 rounded text-xs">0️⃣</button><button onclick="saveAuditRow('${it.id}')" class="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded text-xs">✅ Save</button></div></div></div>`).join('');
+  }
+  function saveAuditRow(id) { const it=inventory.find(x=>x.id===id); if(!it)return; it.qty=Math.max(0,Number(document.getElementById(`aq_${id}`).value)||0); it.rack=document.getElementById(`ar_${id}`).value.trim().toUpperCase(); it.audited=true; cloudUpsert('inv',it); saveAllState(); }
+  function markAuditZero(id) { const it=inventory.find(x=>x.id===id); if(!it)return; it.qty=0; it.audited=true; cloudUpsert('inv',it); saveAllState(); }
+  function resetAuditMarks() { if(confirm('Reset ticks?')){inventory.forEach(i=>delete i.audited);cloudUpsert('inv',inventory);saveAllState();} }
+
+  // --- PART MODAL, LOW STOCK & SETTINGS ---
+  function openPartModal(editId='') { if(!isOwner)return; document.getElementById('editPartId').value=editId; document.getElementById('mMrpHint').classList.add('hidden'); if(editId){const it=inventory.find(x=>x.id===editId);if(!it)return;document.getElementById('partModalTitle').textContent='✏️ Part Edit';document.getElementById('mName').value=it.name||'';document.getElementById('mPartNo').value=it.partNo||'';document.getElementById('mRack').value=it.rack||'';document.getElementById('mQty').value=it.qty??1;document.getElementById('mCost').value=it.netCost??0;document.getElementById('mCostWith18').value=calcWith18(it.netCost).toFixed(2);document.getElementById('mProfitPct').value=it.profitPct??defaultProfitPct;onModalProfitInput();}else{document.getElementById('partModalTitle').textContent='➕ Naya Part Add';['mName','mPartNo','mRack','mCost','mCostWith18','mSell'].forEach(i=>document.getElementById(i).value='');document.getElementById('mQty').value='1';document.getElementById('mProfitPct').value=defaultProfitPct;} document.getElementById('partModal').classList.remove('hidden'); }
+  function closePartModal() { document.getElementById('partModal').classList.add('hidden'); }
+  function onModalNetCostInput() { const v=document.getElementById('mCost').value;if(v===''){document.getElementById('mCostWith18').value='';document.getElementById('mSell').value='';return;}const w=calcWith18(Number(v)||0);document.getElementById('mCostWith18').value=w.toFixed(2);document.getElementById('mSell').value=Math.round(w*(1+(Number(document.getElementById('mProfitPct').value)||0)/100)); }
+  function onModalWith18Input() { const v=document.getElementById('mCostWith18').value;if(v===''){document.getElementById('mCost').value='';document.getElementById('mSell').value='';return;}const w=Number(v)||0;document.getElementById('mCost').value=+(w/1.18).toFixed(2);document.getElementById('mSell').value=Math.round(w*(1+(Number(document.getElementById('mProfitPct').value)||0)/100)); }
+  function onModalProfitInput() { const w=Number(document.getElementById('mCostWith18').value)||calcWith18(document.getElementById('mCost').value);if(w>0)document.getElementById('mSell').value=Math.round(w*(1+(Number(document.getElementById('mProfitPct').value)||0)/100)); }
+  function onModalSellInput() { const w=Number(document.getElementById('mCostWith18').value)||calcWith18(document.getElementById('mCost').value);if(w>0)document.getElementById('mProfitPct').value=+((((Number(document.getElementById('mSell').value)||0)-w)/w)*100).toFixed(1); }
+  function setModalProfit(p) { document.getElementById('mProfitPct').value=p; onModalProfitInput(); }
+  function savePartModal() {
+    const name=document.getElementById('mName').value.trim(); if(!name)return alert('Product Name zaroori hai!');
+    const eid=document.getElementById('editPartId').value, q=Math.max(0,Number(document.getElementById('mQty').value)||0);
+    let net=Number(document.getElementById('mCost').value)||0; const w18=Number(document.getElementById('mCostWith18').value)||0; if(net<=0&&w18>0)net=+(w18/1.18).toFixed(2);
+    const prof=Number(document.getElementById('mProfitPct').value)||0, sell=Number(document.getElementById('mSell').value)||calcSellPrice(net,prof), isAudit=!document.getElementById('auditModal').classList.contains('hidden');
+    let touched=null;
+    if(eid){const i=inventory.findIndex(x=>x.id===eid);if(i!==-1){inventory[i]={...inventory[i],name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell};touched=inventory[i];}}
+    else{const data={name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell,audited:isAudit?true:undefined,supplierHistory:[]};const ex=findMatchingInventoryItem(data.name,data.partNo);if(ex&&confirm(`"${ex.name}" pehle se ${ex.qty} pcs hai! ${data.qty} add karein?`)){ex.qty+=data.qty;ex.netCost=data.netCost;ex.profitPct=data.profitPct;ex.sellPrice=data.sellPrice;if(data.rack)ex.rack=data.rack;if(isAudit)ex.audited=true;touched=ex;}else{touched={id:'id_'+Date.now(),...data};inventory.unshift(touched);}}
+    if(touched)cloudUpsert('inv',touched); closePartModal(); saveAllState();
+  }
+
+  function openLowStockModal() { const low=inventory.filter(i=>(Number(i.qty)||0)<=1); document.getElementById('lowStockListBody').innerHTML=!low.length?'<p class="text-center py-4 text-slate-400">Stock OK hai!</p>':low.map(it=>`<div class="border rounded-xl p-2.5 flex justify-between items-center ${it.qty<=0?'bg-red-50 border-red-200':'bg-amber-50 border-amber-200'}"><div><p class="font-bold">${escapeHtml(it.name)}</p><p class="text-[11px] text-slate-600">Part: ${escapeHtml(it.partNo||'N/A')} | Rack: ${escapeHtml(it.rack||'-')}</p></div><span class="px-2 py-1 rounded ${it.qty<=0?'bg-red-600 text-white':'bg-amber-500'} text-xs font-bold">${it.qty} Pc</span></div>`).join(''); document.getElementById('lowStockModal').classList.remove('hidden'); }
+  function closeLowStockModal() { document.getElementById('lowStockModal').classList.add('hidden'); }
+  function copyLowStockForWhatsApp() { const low=inventory.filter(i=>(Number(i.qty)||0)<=1); if(!low.length)return; let t="*BHARAT AUTO TRADERS - Order*\n\n"; low.forEach((it,i)=>{t+=`${i+1}. ${it.name}${it.partNo?' ('+it.partNo+')':''} — ${it.qty} pc\n`;}); if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>alert('✅ Copy ho gaya!')); else prompt('Copy:',t); }
+
+  function openSettings() {
+    document.getElementById('apiKeyInput').value=localStorage.getItem(API_KEY_STORAGE)||'';
+    document.getElementById('sbUrlInput').value=localStorage.getItem(SB_URL_KEY)||'';
+    document.getElementById('sbKeyInput').value=localStorage.getItem(SB_KEY_KEY)||'';
+    document.getElementById('cfgOwnerPin').value=shopConfig.ownerPin||'1234';
+    document.getElementById('cfgStaffSell').checked=!!shopConfig.staffCanSell;
+    document.getElementById('cfgStaffCost').checked=!!shopConfig.staffSeeCost;
+    applyRoleUI();
+    document.getElementById('settingsModal').classList.remove('hidden');
+  }
+  function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
+  function saveApiKey() { localStorage.setItem(API_KEY_STORAGE,document.getElementById('apiKeyInput').value.trim()); closeSettings(); alert('✅ API Key saved!'); }
+  function downloadBackupJson() { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify({app:"Bharat Auto Traders",date:new Date().toISOString(),defaultProfitPct,inventory,parties,purchases,salesBills,payments},null,2)],{type:'application/json'})); a.download=`bharat-auto-backup-${new Date().toISOString().slice(0,10)}.json`; a.click(); }
+  function restoreBackupJson(e) { const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{const d=JSON.parse(ev.target.result);if(!Array.isArray(d.inventory))throw new Error('Invalid file');if(confirm(`Restore ${d.inventory.length} items?`)){inventory=d.inventory.map(it=>({...it,qty:Math.max(0,Number(it.qty)||0)}));if(Array.isArray(d.parties))parties=d.parties;if(Array.isArray(d.purchases))purchases=d.purchases;if(Array.isArray(d.salesBills))salesBills=d.salesBills;if(Array.isArray(d.payments))payments=d.payments;if(d.defaultProfitPct!==undefined){defaultProfitPct=Number(d.defaultProfitPct);localStorage.setItem(PROFIT_KEY,defaultProfitPct);}saveAllState();if(sbClient)await pushAllLocalToCloud();closeSettings();alert('✅ Restore ho gaya!');}}catch(err){alert('❌ '+err.message);}e.target.value='';};r.readAsText(f); }
+  function downloadExcelCsv() { const h=['Product Name','Part No','Rack','Last Bill Date','All Suppliers','Qty','Net Cost','With 18%','Profit %','Sell Price']; const rows=inventory.map(it=>{const sups=getUniqueSuppliersForPart(it).map(u=>`${u.supplier} (${u.date}: ₹${u.netCost})`).join(' | ')||(it.lastSupplier||'');return[`"${(it.name||'').replace(/"/g,'""')}"`,`"${it.partNo||''}"`,`"${it.rack||''}"`,`"${it.lastBillDate||''}"`,`"${sups.replace(/"/g,'""')}"`,it.qty,Number(it.netCost||0).toFixed(2),calcWith18(it.netCost).toFixed(2),it.profitPct??defaultProfitPct,it.sellPrice||calcSellPrice(it.netCost,defaultProfitPct)].join(',');}); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'})); a.download=`bharat-auto-stock-${new Date().toISOString().slice(0,10)}.csv`; a.click(); }
+  function clearAllData() { if(!isOwner)return; if(confirm('Sab kuch delete karein?')){const ids=[...inventory,...purchases,...salesBills,...parties,...payments].map(x=>x.id);cloudDelete(ids);inventory=[];purchases=[];salesBills=[];payments=[];parties=[{id:'party_cash',name:'WALK-IN CASH CUSTOMER',type:'CUSTOMER',phone:'',gstin:'',address:'',openingBalance:0}];saveAllState();closeSettings();} }
+
+  function downloadManifestJson() { const m={name:"Bharat Auto Traders",short_name:"Bharat Auto",start_url:"./",scope:"./",display:"standalone",orientation:"portrait",background_color:"#f3f4f6",theme_color:"#0f172a",icons:[{src:"./icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"./icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},{src:"./icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'})); a.download='manifest.json'; a.click(); }
+  function downloadSwJs() { const l=["const CACHE_NAME = 'bat-pwa-v2';","const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];","self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.allSettled(CORE.map((u) => c.add(u).catch(() => {}))))); self.skipWaiting(); });","self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))); self.clients.claim(); });","self.addEventListener('fetch', (e) => { if (e.request.method !== 'GET') return; const url = new URL(e.request.url); if (url.hostname.includes('generativelanguage.googleapis.com') || url.hostname.includes('supabase.co')) return; if (url.origin === self.location.origin) { e.respondWith(fetch(e.request).then((r) => { if (r && r.ok) { const cp = r.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)); } return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))); return; } e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request).then((r) => { if (r && (r.ok || r.type === 'opaque')) { const cp = r.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)); } return r; }).catch(() => new Response('', { status: 200 })))); });"]; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([l.join('\n')],{type:'application/javascript'})); a.download='sw.js'; a.click(); }
+  function downloadPwaIcon(sz) { const c=document.createElement('canvas');c.width=sz;c.height=sz;const ctx=c.getContext('2d');ctx.fillStyle='#0f172a';ctx.fillRect(0,0,sz,sz);const bx=sz*0.22,by=sz*0.24,bw=sz*0.56,bh=sz*0.34,r=sz*0.08;ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(bx+r,by);ctx.lineTo(bx+bw-r,by);ctx.quadraticCurveTo(bx+bw,by,bx+bw,by+r);ctx.lineTo(bx+bw,by+bh-r);ctx.quadraticCurveTo(bx+bw,by+bh,bx+bw-r,by+bh);ctx.lineTo(bx+r,by+bh);ctx.quadraticCurveTo(bx,by+bh,bx,by+bh-r);ctx.lineTo(bx,by+r);ctx.quadraticCurveTo(bx,by,bx+r,by);ctx.fill();ctx.fillStyle='#0f172a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`900 ${Math.round(sz*0.22)}px Arial,sans-serif`;ctx.fillText('BAT',sz/2,by+bh*0.54);ctx.fillStyle='#fff';ctx.font=`800 ${Math.round(sz*0.085)}px Arial,sans-serif`;ctx.fillText('BHARAT AUTO',sz/2,sz*0.72);c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`icon-${sz}.png`;a.click();},'image/png'); }
+
+  applyRoleUI();
+  renderInventory();
+  if (initSupabaseClient()) { pullAllFromCloud(false); subscribeCloudRealtime(); }
+  updateNetStatus();
+</script>
+</body>
+</html>
