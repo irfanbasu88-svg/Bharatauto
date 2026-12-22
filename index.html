@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -458,7 +458,7 @@
 <script>
   const STORAGE_KEY = 'bharat_auto_traders_v1', SALES_OLD_KEY = 'bat_sales_v1', SALES_KEY = 'bat_sales_bills_v2', PURCHASES_KEY = 'bat_purchases_v1', PARTIES_KEY = 'bat_parties_v1', PAYMENTS_KEY = 'bat_payments_v1', PROFIT_KEY = 'bat_default_profit', API_KEY_STORAGE = 'bat_gemini_api_key';
   const OWNER_UNLOCK_KEY = 'bat_is_owner', CFG_KEY = 'bat_shop_cfg_v1', SB_URL_KEY = 'bat_sb_url', SB_KEY_KEY = 'bat_sb_key';
-  const AI_MODELS = ['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
+  const AI_MODELS = ['gemini-helium', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
   const FY_MONTHS = [{m:4,n:'Apr'},{m:5,n:'May'},{m:6,n:'Jun'},{m:7,n:'Jul'},{m:8,n:'Aug'},{m:9,n:'Sep'},{m:10,n:'Oct'},{m:11,n:'Nov'},{m:12,n:'Dec'},{m:1,n:'Jan'},{m:2,n:'Feb'},{m:3,n:'Mar'}];
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
@@ -637,7 +637,6 @@
     const { data, error } = await sbClient.from('bat_sync_records').select('*').limit(5000);
     if (error) { setSyncLabel('⚠️ Sync Error'); if (manual) alert('❌ ' + error.message); return; }
     if (!data || data.length === 0) {
-      // Cloud khali hai -> Local data ko kabhi delete mat karo!
       setSyncLabel('🟢 Connected (Cloud Empty)');
       if (manual && isOwner && inventory.length > 0) {
         if (confirm('Cloud abhi khali hai. Kya aap apna purana stock Cloud par upload karna chahte hain?')) await pushAllLocalToCloud();
@@ -1035,8 +1034,7 @@
   function savePaymentEntry() { const a=Number(document.getElementById('pmAmount').value)||0; if(a<=0)return alert('Amount daalein!'); const pm={id:'pay_'+Date.now(),partyId:activeLedgerPartyId,billId:document.getElementById('pmBillSelect').value||'',amount:a,mode:document.getElementById('pmMode').value,date:document.getElementById('pmDate').value||todayStr(),note:document.getElementById('pmNote').value.trim()}; payments.unshift(pm); cloudUpsert('pay',pm); closePaymentModal(); saveAllState(); if(!document.getElementById('partyLedgerModal').classList.contains('hidden'))openPartyLedger(activeLedgerPartyId); }
   function deletePayment(id) { if(confirm('Payment delete karein?')){payments=payments.filter(x=>x.id!==id);cloudDelete(id);saveAllState();openPartyLedger(activeLedgerPartyId);} }
   function sharePartyWhatsApp() { const p=parties.find(x=>x.id===activeLedgerPartyId); if(!p)return; const {totalBills,totalPaid,balance}=getPartyBalance(p.id); window.open(`https://wa.me/${p.phone?'91'+p.phone.replace(/\D/g,'').slice(-10):''}?text=${encodeURIComponent(`*BHARAT AUTO TRADERS*\nParty: ${p.name}\nTotal: ${formatINR(totalBills)}\nPaid: ${formatINR(totalPaid)}\n*${p.type==='SUPPLIER'?'Dena Baki':'Lena Baki'}: ${formatINR(balance)}*`)}`,'_blank'); }
-
-  // --- SELL ---
+// --- SELL ---
   function populateSellBillPartyDropdown(s='party_cash') { document.getElementById('sellBillPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}" ${c.id===s?'selected':''}>${escapeHtml(c.name)}</option>`).join(''); }
   function openSellBillModal(p='party_cash') { if(!isOwner&&!shopConfig.staffCanSell)return; sellCart=[]; populateSellBillPartyDropdown(p||'party_cash'); document.getElementById('sbDate').value=todayStr(); document.getElementById('sellBillPartSearch').value=''; document.getElementById('sellBillSuggestions').classList.add('hidden'); document.getElementById('sbPaidAmount').value='0'; renderSellCart(); document.getElementById('sellBillModal').classList.remove('hidden'); }
   function closeSellBillModal() { document.getElementById('sellBillModal').classList.add('hidden'); }
@@ -1132,14 +1130,58 @@
     alert(`✅ Party (${sup.name}) + Bill #${invNo} + Stock save & sync ho gaya!`);
   }
 
-  // --- AI FILE PREP & GEMINI ---
+  // --- AI FILE PREP & GEMINI (FIXED FOR DEC 2026 THINKING + HELIUM / 3.8 / 3.6 / 3.5-FLASH-LITE) ---
   function fileToBase64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('File read error'));r.readAsDataURL(f);});}
-  async function prepareFileForAI(f){if(f.type==='application/pdf'||f.name.toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=1700;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.85).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
-  async function callGeminiWithFallback(parts, statusEl) {
+  async function prepareFileForAI(f){if(f.type==='application/pdf'||(f.name||'').toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=1700;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.85).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
+
+  function extractJsonFromGemini(data) {
+    const partsArr = data?.candidates?.[0]?.content?.parts || [];
+    const txt = partsArr.filter(p => !p.thought && p.text).map(p => p.text).join('\n').trim()
+      || partsArr.map(p => p.text || '').join('\n').trim();
+    const clean = txt.replace(/```json/gi, '').replace(/```/g, '').trim();
+    const m = clean.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+    return JSON.parse(m ? m[0] : (clean || '{}'));
+  }
+
+  function pickItemsArray(p) {
+    if (Array.isArray(p)) return p;
+    if (!p || typeof p !== 'object') return [];
+    return p.items || p.lineItems || p.line_items || p.products || p.billItems || p.spareParts || p.goods || [];
+  }
+
+  async function callGeminiWithFallback(parts, statusEl, checkParsedFn) {
     if(!navigator.onLine)throw new Error('Internet band hai! AI Scan ke liye Net chalu karein.');
     const apiKey=localStorage.getItem(API_KEY_STORAGE); if(!apiKey)throw new Error('Pehle ⚙️ mein Gemini API Key daalein.');
     let lastError='Timeout';
-    for(const model of AI_MODELS){if(statusEl)statusEl.textContent=`AI padh raha hai (${model})...`;const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),22000);try{const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,{method:'POST',headers:{'Content-Type':'application/json'},signal:ctrl.signal,body:JSON.stringify({contents:[{parts}],generationConfig:{response_mime_type:"application/json",temperature:0.1}})});clearTimeout(timer);const data=await res.json();if(res.ok)return{data,model};lastError=data.error?.message||`HTTP ${res.status}`;if(res.status===400&&lastError.toLowerCase().includes('api key'))throw new Error(lastError);}catch(e){clearTimeout(timer);lastError=e.name==='AbortError'?`${model} timeout`:e.message;if(lastError.toLowerCase().includes('api key'))throw new Error(lastError);}}
+    for(const model of AI_MODELS){
+      if(statusEl)statusEl.textContent=`AI padh raha hai (${model})...`;
+      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000);
+      try{
+        const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          signal:ctrl.signal,
+          body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:"application/json"}})
+        });
+        clearTimeout(timer);
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok){
+          lastError=`${model}: ${data.error?.message||('HTTP '+res.status)}`;
+          if(res.status===400&&lastError.toLowerCase().includes('api key'))throw new Error(lastError);
+          continue;
+        }
+        const parsed=extractJsonFromGemini(data);
+        if(checkParsedFn&&!checkParsedFn(parsed)){
+          lastError=`${model}: Bill mein items nahi mile`;
+          continue;
+        }
+        return{data,parsed,model};
+      }catch(e){
+        clearTimeout(timer);
+        lastError=e.name==='AbortError'?`${model} timeout`:`${model}: ${e.message}`;
+        if(lastError.toLowerCase().includes('api key'))throw new Error(lastError);
+      }
+    }
     throw new Error(lastError);
   }
 
@@ -1150,14 +1192,20 @@
     try {
       loadingText.textContent=`${files.length} file taiyar ho rahi hai...`; const fileParts=[];
       for(const f of files){const{mimeType,base64Data}=await prepareFileForAI(f);fileParts.push({inline_data:{mime_type:mimeType,data:base64Data}});}
-      const prompt=`Extract SELLER/SUPPLIER details + invoice header + all spare part line items across all pages. Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SELLER details! Header: "supplierName","supplierPhone","supplierGstin","supplierAddress","invoiceNo","invoiceDate"(DD/MM/YYYY),"billGrandTotal". Ignore EXPENSES, FREIGHT, PACKING, ROUND OFF. Put Part No below Name into "partNo". All bills are 18% GST and rate is before GST; extract "name","partNo","qty","rate","discount","scheme","gst"(18),"taxableAmount","netAmount","ratesAlreadyIncludeGst"(false unless MRP). Return ONLY JSON.`;
-      const {data,model}=await callGeminiWithFallback([{text:prompt},...fileParts],loadingText);
-      const parsed=JSON.parse((data.candidates?.[0]?.content?.parts?.[0]?.text||'{}').replace(/```json|```/g,'').trim()), itemsArray=Array.isArray(parsed)?parsed:(parsed.items||[]);
+      const prompt=`Extract SELLER/SUPPLIER details + invoice header + ALL spare part line items across all pages as JSON ONLY using this exact schema:
+{
+  "supplierName": "", "supplierPhone": "", "supplierGstin": "", "supplierAddress": "",
+  "invoiceNo": "", "invoiceDate": "DD/MM/YYYY", "billGrandTotal": 0, "ratesAlreadyIncludeGst": false,
+  "items": [{"name": "", "partNo": "", "qty": 1, "rate": 0, "discount": 0, "scheme": 0, "gst": 18, "taxableAmount": 0, "netAmount": 0}]
+}
+Rules: Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SELLER details! Ignore EXPENSES, FREIGHT, PACKING, ROUND OFF. Put Part No below Name into "partNo". All bills are 18% GST and rate is before GST unless MRP. Every product row MUST be inside "items" array.`;
+      const {parsed,model}=await callGeminiWithFallback([{text:prompt},...fileParts],loadingText,p=>pickItemsArray(p).length>0);
+      const itemsArray=pickItemsArray(parsed);
       if(!itemsArray.length)throw new Error('Bill mein items nahi mile.');
       populatePurSupplierDropdown(parsed.supplierName||'',parsed.supplierPhone||'',parsed.supplierGstin||'',parsed.supplierAddress||'');
       document.getElementById('purInvoiceNo').value=parsed.invoiceNo||''; document.getElementById('purBillDate').value=parsed.invoiceDate||todayStr(); document.getElementById('purPaidAmount').value='0';
       const p=Number(document.getElementById('previewProfitInput').value)||defaultProfitPct; document.getElementById('previewCdInput').value=0;
-      pendingScanItems=itemsArray.map(it=>{const qty=Number(it.qty)||1,rate=Number(it.rate)||0,disc=Number(it.discount)||0,sch=Number(it.scheme)||0,tax=Number(it.taxableAmount)||0,net=Number(it.netAmount)||0,gst=Number(it.gst)||18,pre=Math.max(0,(rate*qty)-disc-sch);let rawExcl=0;if(tax>0){const adj=(sch>0&&Math.abs(tax-rate*qty)<1)?(tax-sch):tax;rawExcl=Math.max(0,adj)/qty;}else if(parsed.ratesAlreadyIncludeGst===true)rawExcl=((net>0?net:pre)/qty)/(1+gst/100);else rawExcl=pre/qty;return{name:String(it.name||'PART').trim(),partNo:String(it.partNo||'').trim(),qty,rawExcl:+rawExcl.toFixed(2),netCost:+rawExcl.toFixed(2),profitPct:p,rack:''};});
+      pendingScanItems=itemsArray.map(it=>{const nm=it.name||it.itemName||it.description||it.particulars||'PART',pn=it.partNo||it.part_no||it.code||'',qty=Number(it.qty??it.quantity??1)||1,rate=Number(it.rate??it.unitNetCost??it.price??0)||0,disc=Number(it.discount)||0,sch=Number(it.scheme)||0,tax=Number(it.taxableAmount)||0,net=Number(it.netAmount)||0,gst=Number(it.gst)||18,pre=Math.max(0,(rate*qty)-disc-sch);let rawExcl=0;if(tax>0){const adj=(sch>0&&Math.abs(tax-rate*qty)<1)?(tax-sch):tax;rawExcl=Math.max(0,adj)/qty;}else if(parsed.ratesAlreadyIncludeGst===true)rawExcl=((net>0?net:pre)/qty)/(1+gst/100);else rawExcl=pre/qty;return{name:String(nm).trim(),partNo:String(pn).trim(),qty,rawExcl:+rawExcl.toFixed(2),netCost:+rawExcl.toFixed(2),profitPct:p,rack:''};});
       attachMatchesToPending(); recalculatePendingCd();
       document.getElementById('purGrandTotal').value=Number(parsed.billGrandTotal)>0?parsed.billGrandTotal:Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*it.qty,0));
       document.getElementById('usedModelBadge').textContent=model;
@@ -1165,7 +1213,7 @@
   }
 
   // --- PART PHOTO SCAN & AUDIT ---
-  async function extractPartDetailsFromPhoto(f,st){const{mimeType,base64Data}=await prepareFileForAI(f);const{data}=await callGeminiWithFallback([{text:'Look at this auto spare part/box photo. Extract JSON: {"partNo":"","name":"","mrp":0}'},{inline_data:{mime_type:mimeType,data:base64Data}}],st);const p=JSON.parse((data.candidates?.[0]?.content?.parts?.[0]?.text||'{}').replace(/```json|```/g,'').trim());return{partNo:String(p.partNo||'').trim().toUpperCase(),name:String(p.name||'').trim().toUpperCase(),mrp:Number(p.mrp)||0};}
+  async function extractPartDetailsFromPhoto(f,st){const{mimeType,base64Data}=await prepareFileForAI(f);const{parsed:p}=await callGeminiWithFallback([{text:'Look at this auto spare part/box photo. Extract JSON ONLY: {"partNo":"","name":"","mrp":0}'},{inline_data:{mime_type:mimeType,data:base64Data}}],st);return{partNo:String(p.partNo||'').trim().toUpperCase(),name:String(p.name||'').trim().toUpperCase(),mrp:Number(p.mrp)||0};}
   function findMatchesForBoxScan(pNo,name){const cl=(pNo||'').replace(/[\s\-/]/g,'');return inventory.map(it=>{let s=0;const ip=(it.partNo||'').toUpperCase().replace(/[\s\-/]/g,'');if(cl&&ip){if(ip===cl)s=100;else if(cl.length>=4&&(ip.includes(cl)||cl.includes(ip)))s=90;}if(!s&&pNo)s=Math.max(s,scoreItemMatch(it,pNo));if(name)s=Math.max(s,scoreItemMatch(it,name));return{item:it,score:s};}).filter(x=>x.score>=55).sort((a,b)=>b.score-a.score);}
 
   function openPartScannerModal() { document.getElementById('partScannerModal').classList.remove('hidden'); document.getElementById('partScanError').classList.add('hidden'); }
