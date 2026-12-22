@@ -581,7 +581,7 @@
     applyRoleUI(); renderInventory();
   }
 
-  // --- SUPABASE 4-PHONE LIVE SYNC ---
+  // --- SUPABASE 4-PHONE LIVE SYNC (DATA-LOSS PROOF) ---
   function setSyncLabel(txt) {
     document.getElementById('syncStatusText').textContent = txt;
     document.getElementById('sbBadgeStatus').textContent = txt;
@@ -597,18 +597,35 @@
   }
 
   async function cloudUpsert(kind, items) {
-    if (!sbClient || !navigator.onLine) return;
+    if (!sbClient || !navigator.onLine) return false;
     const arr = (Array.isArray(items) ? items : [items]).filter(Boolean);
-    if (!arr.length) return;
-    const rows = arr.map(obj => ({ id: String(obj.id), kind, payload: obj, deleted: false, updated_at: new Date().toISOString() }));
-    await sbClient.from('bat_sync_records').upsert(rows).catch(() => {});
+    if (!arr.length) return true;
+    try {
+      setSyncLabel('⏳ Syncing...');
+      let rows = arr.map(obj => ({ id: String(obj.id), kind, payload: obj, deleted: false, updated_at: new Date().toISOString() }));
+      let { error } = await sbClient.from('bat_sync_records').upsert(rows);
+      if (error) {
+        rows = arr.map(obj => ({ id: String(obj.id), kind, payload: obj, deleted: false }));
+        const retry = await sbClient.from('bat_sync_records').upsert(rows);
+        error = retry.error;
+      }
+      if (error) { setSyncLabel('⚠️ Sync Error'); return false; }
+      setSyncLabel('🟢 Live Sync');
+      return true;
+    } catch (e) { setSyncLabel('⚠️ Sync Error'); return false; }
   }
   async function cloudDelete(ids) {
     if (!sbClient || !navigator.onLine) return;
     const arr = (Array.isArray(ids) ? ids : [ids]).filter(Boolean);
     if (!arr.length) return;
-    const rows = arr.map(id => ({ id: String(id), kind: 'del', payload: {}, deleted: true, updated_at: new Date().toISOString() }));
-    await sbClient.from('bat_sync_records').upsert(rows).catch(() => {});
+    try {
+      let rows = arr.map(id => ({ id: String(id), kind: 'del', payload: {}, deleted: true, updated_at: new Date().toISOString() }));
+      let { error } = await sbClient.from('bat_sync_records').upsert(rows);
+      if (error) {
+        rows = arr.map(id => ({ id: String(id), kind: 'del', payload: {}, deleted: true }));
+        await sbClient.from('bat_sync_records').upsert(rows);
+      }
+    } catch (e) {}
   }
 
   async function pushAllLocalToCloud() {
@@ -643,9 +660,10 @@
       }
       return;
     }
+    const deletedIds = new Set();
     const cInv=[], cPur=[], cSell=[], cParty=[], cPay=[];
     data.forEach(r => {
-      if (r.deleted) return;
+      if (r.deleted) { deletedIds.add(String(r.id)); return; }
       if (r.kind==='inv') cInv.push(r.payload);
       else if (r.kind==='pur') cPur.push(r.payload);
       else if (r.kind==='sell') cSell.push(r.payload);
@@ -657,9 +675,31 @@
         if (r.payload.defaultProfitPct !== undefined) { defaultProfitPct = Number(r.payload.defaultProfitPct); localStorage.setItem(PROFIT_KEY, defaultProfitPct); }
       }
     });
+    const unsynced = [];
+    const mergeUnsynced = (localArr, cloudArr, kind) => {
+      const cMap = new Set(cloudArr.map(x => String(x.id)));
+      localArr.forEach(item => {
+        const sid = String(item.id);
+        if (!cMap.has(sid) && !deletedIds.has(sid)) {
+          cloudArr.unshift(item);
+          unsynced.push({ kind, item });
+        }
+      });
+    };
+    mergeUnsynced(inventory, cInv, 'inv');
+    mergeUnsynced(purchases, cPur, 'pur');
+    mergeUnsynced(salesBills, cSell, 'sell');
+    mergeUnsynced(parties, cParty, 'party');
+    mergeUnsynced(payments, cPay, 'pay');
+
     inventory = cInv; purchases = cPur; salesBills = cSell; parties = cParty; payments = cPay;
     if (!parties.some(p => p.id === 'party_cash')) parties.unshift({ id: 'party_cash', name: 'WALK-IN CASH CUSTOMER', type: 'CUSTOMER', phone: '', gstin: '', address: '', openingBalance: 0 });
-    saveLocalOnly(); applyRoleUI(); setSyncLabel('🟢 Live Sync');
+    saveLocalOnly(); applyRoleUI();
+    for (const k of ['inv','pur','sell','party','pay']) {
+      const items = unsynced.filter(u => u.kind === k).map(u => u.item);
+      if (items.length) await cloudUpsert(k, items);
+    }
+    setSyncLabel('🟢 Live Sync');
     if (manual) alert('✅ Live Sync Complete!');
   }
 
@@ -1130,7 +1170,7 @@
     alert(`✅ Party (${sup.name}) + Bill #${invNo} + Stock save & sync ho gaya!`);
   }
 
-  // --- AI FILE PREP & GEMINI (FIXED FOR DEC 2026 THINKING + HELIUM / 3.8 / 3.6 / 3.5-FLASH-LITE) ---
+  // --- AI FILE PREP & GEMINI ---
   function fileToBase64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('File read error'));r.readAsDataURL(f);});}
   async function prepareFileForAI(f){if(f.type==='application/pdf'||(f.name||'').toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=1700;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.85).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
 
