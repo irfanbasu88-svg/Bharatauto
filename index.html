@@ -463,7 +463,6 @@
 
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
 
-  // Auto-join from 4-Phone Share Link (?sburl=...&sbkey=...&gkey=...)
   (function checkJoinParams() {
     const p = new URLSearchParams(location.search);
     if (p.get('sburl') && p.get('sbkey')) {
@@ -1074,7 +1073,7 @@
   function savePaymentEntry() { const a=Number(document.getElementById('pmAmount').value)||0; if(a<=0)return alert('Amount daalein!'); const pm={id:'pay_'+Date.now(),partyId:activeLedgerPartyId,billId:document.getElementById('pmBillSelect').value||'',amount:a,mode:document.getElementById('pmMode').value,date:document.getElementById('pmDate').value||todayStr(),note:document.getElementById('pmNote').value.trim()}; payments.unshift(pm); cloudUpsert('pay',pm); closePaymentModal(); saveAllState(); if(!document.getElementById('partyLedgerModal').classList.contains('hidden'))openPartyLedger(activeLedgerPartyId); }
   function deletePayment(id) { if(confirm('Payment delete karein?')){payments=payments.filter(x=>x.id!==id);cloudDelete(id);saveAllState();openPartyLedger(activeLedgerPartyId);} }
   function sharePartyWhatsApp() { const p=parties.find(x=>x.id===activeLedgerPartyId); if(!p)return; const {totalBills,totalPaid,balance}=getPartyBalance(p.id); window.open(`https://wa.me/${p.phone?'91'+p.phone.replace(/\D/g,'').slice(-10):''}?text=${encodeURIComponent(`*BHARAT AUTO TRADERS*\nParty: ${p.name}\nTotal: ${formatINR(totalBills)}\nPaid: ${formatINR(totalPaid)}\n*${p.type==='SUPPLIER'?'Dena Baki':'Lena Baki'}: ${formatINR(balance)}*`)}`,'_blank'); }
-// --- SELL ---
+  // --- SELL ---
   function populateSellBillPartyDropdown(s='party_cash') { document.getElementById('sellBillPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}" ${c.id===s?'selected':''}>${escapeHtml(c.name)}</option>`).join(''); }
   function openSellBillModal(p='party_cash') { if(!isOwner&&!shopConfig.staffCanSell)return; sellCart=[]; populateSellBillPartyDropdown(p||'party_cash'); document.getElementById('sbDate').value=todayStr(); document.getElementById('sellBillPartSearch').value=''; document.getElementById('sellBillSuggestions').classList.add('hidden'); document.getElementById('sbPaidAmount').value='0'; renderSellCart(); document.getElementById('sellBillModal').classList.remove('hidden'); }
   function closeSellBillModal() { document.getElementById('sellBillModal').classList.add('hidden'); }
@@ -1085,61 +1084,108 @@
   function setSellBillPaidMode(m) { document.getElementById('sbPaidAmount').value=m==='FULL'?sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0):0; updateSellBillDue(); }
   function updateSellBillDue() { const g=sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0),p=Number(document.getElementById('sbPaidAmount').value)||0; document.getElementById('sbDueAmount').textContent=formatINR(Math.max(0,g-p)); }
   function saveSellBill() {
-    if(!sellCart.length)return alert('Part jodein!');
-    const party=parties.find(p=>p.id===document.getElementById('sellBillPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
-    const g=sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0), prof=+sellCart.reduce((s,c)=>s+(c.unitSell-c.unitCost18)*c.qty,0).toFixed(2), paid=Number(document.getElementById('sbPaidAmount').value)||0, dt=document.getElementById('sbDate').value.trim()||todayStr();
-    const touched=[]; sellCart.forEach(c=>{const inv=inventory.find(x=>x.id===c.partId);if(inv){inv.qty=Math.max(0,(Number(inv.qty)||0)-c.qty);touched.push(inv);}});
-    const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:g,paidAmount:paid,totalProfit:prof,items:sellCart.map(c=>({...c,total:c.qty*c.unitSell,profit:+((c.unitSell-c.unitCost18)*c.qty).toFixed(2)}))};
-    salesBills.unshift(bill); cloudUpsert('inv',touched); cloudUpsert('sell',bill); closeSellBillModal(); saveAllState(); openSellBillReceiptModal(bill.id);
+  if(!sellCart.length)return alert('Part jodein!');
+  const party=parties.find(p=>p.id===document.getElementById('sellBillPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
+  const g=sellCart.reduce((s,c)=>s+c.qty*c.unitSell,0), prof=+sellCart.reduce((s,c)=>s+(c.unitSell-c.unitCost18)*c.qty,0).toFixed(2), paid=Number(document.getElementById('sbPaidAmount').value)||0, dt=document.getElementById('sbDate').value.trim()||todayStr();
+  const touched=[]; sellCart.forEach(c=>{const inv=inventory.find(x=>x.id===c.partId);if(inv){inv.qty=Math.max(0,(Number(inv.qty)||0)-c.qty);touched.push(inv);}});
+  const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:g,paidAmount:paid,totalProfit:prof,items:sellCart.map(c=>({...c,total:c.qty*c.unitSell,profit:+((c.unitSell-c.unitCost18)*c.qty).toFixed(2)}))};
+  salesBills.unshift(bill); cloudUpsert('inv',touched); cloudUpsert('sell',bill); closeSellBillModal(); saveAllState(); openSellBillReceiptModal(bill.id);
   }
-
+  
   function openSellModal(id) {
-    if(!isOwner&&!shopConfig.staffCanSell)return; const it=inventory.find(x=>x.id===id); if(!it)return;
-    if((Number(it.qty)||0)<=0)return alert('⚠️ Stock mein 0 hai!');
-    document.getElementById('sellPartId').value=id; document.getElementById('sPartName').textContent=it.name; document.getElementById('sAvailQty').textContent=it.qty;
-    document.getElementById('sCost18').textContent=(isOwner||shopConfig.staffSeeCost)?('₹'+calcWith18(it.netCost).toFixed(2)):'-';
-    document.getElementById('sDate').value=todayStr(); document.getElementById('sQty').value=1; document.getElementById('sQty').max=it.qty;
-    document.getElementById('sPrice').value=it.sellPrice||calcSellPrice(it.netCost,it.profitPct??defaultProfitPct);
-    document.getElementById('sPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-    updateSellSummary(); document.getElementById('sellModal').classList.remove('hidden');
+  if(!isOwner&&!shopConfig.staffCanSell)return; const it=inventory.find(x=>x.id===id); if(!it)return;
+  if((Number(it.qty)||0)<=0)return alert('⚠️ Stock mein 0 hai!');
+  document.getElementById('sellPartId').value=id; document.getElementById('sPartName').textContent=it.name; document.getElementById('sAvailQty').textContent=it.qty;
+  document.getElementById('sCost18').textContent=(isOwner||shopConfig.staffSeeCost)?('₹'+calcWith18(it.netCost).toFixed(2)):'-';
+  document.getElementById('sDate').value=todayStr(); document.getElementById('sQty').value=1; document.getElementById('sQty').max=it.qty;
+  document.getElementById('sPrice').value=it.sellPrice||calcSellPrice(it.netCost,it.profitPct??defaultProfitPct);
+  document.getElementById('sPartySelect').innerHTML=parties.filter(p=>p.type==='CUSTOMER').map(c=>`<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  updateSellSummary(); document.getElementById('sellModal').classList.remove('hidden');
   }
   function closeSellModal() { document.getElementById('sellModal').classList.add('hidden'); }
   function updateSellSummary() { const it=inventory.find(x=>x.id===document.getElementById('sellPartId').value); if(!it)return; const q=Number(document.getElementById('sQty').value)||0, p=Number(document.getElementById('sPrice').value)||0, tot=q*p; document.getElementById('sTotalAmt').textContent=formatINR(tot); document.getElementById('sProfitAmt').textContent=isOwner?('₹'+((p-calcWith18(it.netCost))*q).toFixed(0)):'-'; document.getElementById('sPaidAmt').value=tot; }
   function confirmQuickSale() {
-    const it=inventory.find(x=>x.id===document.getElementById('sellPartId').value); if(!it)return;
-    const q=Number(document.getElementById('sQty').value)||0, p=Number(document.getElementById('sPrice').value)||0; if(q<=0||q>it.qty)return alert(`Sirf ${it.qty} pcs hain!`);
-    const party=parties.find(x=>x.id===document.getElementById('sPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
-    const c18=calcWith18(it.netCost), tot=q*p, prof=+((p-c18)*q).toFixed(2), paid=Number(document.getElementById('sPaidAmt').value)||0, dt=document.getElementById('sDate').value.trim()||todayStr();
-    it.qty=Math.max(0,(Number(it.qty)||0)-q);
-    const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:tot,paidAmount:paid,totalProfit:prof,items:[{partId:it.id,name:it.name,partNo:it.partNo||'',qty:q,unitCost18:c18,unitSell:p,total:tot,profit:prof,netCost:it.netCost,profitPct:it.profitPct??defaultProfitPct,rack:it.rack||'',supplierHistory:it.supplierHistory||[]}]};
-    salesBills.unshift(bill); cloudUpsert('inv',it); cloudUpsert('sell',bill); closeSellModal(); saveAllState(); openSellBillReceiptModal(bill.id);
+  const it=inventory.find(x=>x.id===document.getElementById('sellPartId').value); if(!it)return;
+  const q=Number(document.getElementById('sQty').value)||0, p=Number(document.getElementById('sPrice').value)||0; if(q<=0||q>it.qty)return alert(`Sirf ${it.qty} pcs hain!`);
+  const party=parties.find(x=>x.id===document.getElementById('sPartySelect').value)||{id:'party_cash',name:'WALK-IN CASH CUSTOMER'};
+  const c18=calcWith18(it.netCost), tot=q*p, prof=+((p-c18)*q).toFixed(2), paid=Number(document.getElementById('sPaidAmt').value)||0, dt=document.getElementById('sDate').value.trim()||todayStr();
+  it.qty=Math.max(0,(Number(it.qty)||0)-q);
+  const bill={id:'sb_'+Date.now(),billNo:'BAT-'+(salesBills.length+101),date:dt,partyId:party.id,partyName:party.name,grandTotal:tot,paidAmount:paid,totalProfit:prof,items:[{partId:it.id,name:it.name,partNo:it.partNo||'',qty:q,unitCost18:c18,unitSell:p,total:tot,profit:prof,netCost:it.netCost,profitPct:it.profitPct??defaultProfitPct,rack:it.rack||'',supplierHistory:it.supplierHistory||[]}]};
+  salesBills.unshift(bill); cloudUpsert('inv',it); cloudUpsert('sell',bill); closeSellModal(); saveAllState(); openSellBillReceiptModal(bill.id);
   }
-
+  
   function viewBillDetail(kind, id) {
-    const b=kind==='PUR'?purchases.find(x=>x.id===id):salesBills.find(x=>x.id===id); if(!b)return;
-    const billNo=b.invoiceNo||b.billNo, settled=getSettledForBill(kind,b), due=Math.max(0,(Number(b.grandTotal)||0)-settled);
-    document.getElementById('bdTitle').textContent=`${kind==='PUR'?'📥 Purchase':'💰 Sell'} #${billNo}`;
-    document.getElementById('bdBody').innerHTML=`<div class="bg-slate-50 p-2.5 rounded-xl border"><p class="font-bold text-sm">${escapeHtml(b.partyName)}</p><p>📅 <b>${escapeHtml(b.date)}</b> | Total: <b>${formatINR(b.grandTotal)}</b> | Paid: <b class="text-emerald-700">${formatINR(settled)}</b> | Baki: <b class="${due>0.5?'text-red-600':'text-emerald-600'}">${due>0.5?formatINR(due):'✅ Paid'}</b></p></div><div class="divide-y border rounded-xl">${b.items.map(it=>`<div class="p-2 flex justify-between"><div><p class="font-bold">${escapeHtml(it.name)}</p><p class="text-[10px] text-slate-500">${it.partNo?escapeHtml(it.partNo)+' | ':''}Qty: <b>${it.qty}</b> × ₹${kind==='PUR'?calcWith18(it.netCost).toFixed(0):it.unitSell}</p></div><span class="font-bold">₹${kind==='PUR'?Math.round(calcWith18(it.netCost)*it.qty):it.total}</span></div>`).join('')}</div>`;
-    const payBtn = (isOwner && due > 0.5) ? `<button onclick="document.getElementById('billDetailModal').classList.add('hidden');activeLedgerPartyId='${b.partyId}';openPaymentModal('${b.id}','${escapeHtml(billNo)}',${due})" class="bg-emerald-600 text-white font-bold py-2 px-3 rounded-xl text-xs">💸 Pay Bill</button>` : '';
-    document.getElementById('bdFooter').innerHTML=kind==='SELL'?`${payBtn}<button onclick="document.getElementById('billDetailModal').classList.add('hidden');openSellBillReceiptModal('${b.id}')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">🧾 Photo / Print</button>${isOwner?`<button onclick="undoSellBill('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">↩️</button>`:''}`:`${payBtn}<button onclick="openPartyLedger('${b.partyId}');document.getElementById('billDetailModal').classList.add('hidden')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">👤 Party Khata</button><button onclick="deletePurchaseRecord('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">🗑️</button>`;
-    document.getElementById('billDetailModal').classList.remove('hidden');
+  const b=kind==='PUR'?purchases.find(x=>x.id===id):salesBills.find(x=>x.id===id); if(!b)return;
+  const billNo=b.invoiceNo||b.billNo, settled=getSettledForBill(kind,b), due=Math.max(0,(Number(b.grandTotal)||0)-settled);
+  document.getElementById('bdTitle').textContent=`${kind==='PUR'?'📥 Purchase':'💰 Sell'} #${billNo}`;
+  document.getElementById('bdBody').innerHTML=`<div class="bg-slate-50 p-2.5 rounded-xl border"><p class="font-bold text-sm">${escapeHtml(b.partyName)}</p><p>📅 <b>${escapeHtml(b.date)}</b> | Total: <b>${formatINR(b.grandTotal)}</b> | Paid: <b class="text-emerald-700">${formatINR(settled)}</b> | Baki: <b class="${due>0.5?'text-red-600':'text-emerald-600'}">${due>0.5?formatINR(due):'✅ Paid'}</b></p></div><div class="divide-y border rounded-xl">${b.items.map(it=>`<div class="p-2 flex justify-between"><div><p class="font-bold">${escapeHtml(it.name)}</p><p class="text-[10px] text-slate-500">${it.partNo?escapeHtml(it.partNo)+' | ':''}Qty: <b>${it.qty}</b> × ₹${kind==='PUR'?calcWith18(it.netCost).toFixed(0):it.unitSell}</p></div><span class="font-bold">₹${kind==='PUR'?Math.round(calcWith18(it.netCost)*it.qty):it.total}</span></div>`).join('')}</div>`;
+  const payBtn = (isOwner && due > 0.5) ? `<button onclick="document.getElementById('billDetailModal').classList.add('hidden');activeLedgerPartyId='${b.partyId}';openPaymentModal('${b.id}','${escapeHtml(billNo)}',${due})" class="bg-emerald-600 text-white font-bold py-2 px-3 rounded-xl text-xs">💸 Pay Bill</button>` : '';
+  document.getElementById('bdFooter').innerHTML=kind==='SELL'?`${payBtn}<button onclick="document.getElementById('billDetailModal').classList.add('hidden');openSellBillReceiptModal('${b.id}')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">🧾 Photo / Print</button>${isOwner?`<button onclick="undoSellBill('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">↩️</button>`:''}`:`${payBtn}<button onclick="openPartyLedger('${b.partyId}');document.getElementById('billDetailModal').classList.add('hidden')" class="flex-1 bg-blue-600 text-white font-bold py-2 rounded-xl text-xs">👤 Party Khata</button><button onclick="deletePurchaseRecord('${b.id}')" class="px-3 bg-red-100 text-red-700 font-bold py-2 rounded-xl text-xs">🗑️</button>`;
+  document.getElementById('billDetailModal').classList.remove('hidden');
   }
   function shareSellBillWhatsApp(id) { const b=salesBills.find(x=>x.id===id); if(!b)return; const p=parties.find(x=>x.id===b.partyId), s=getSettledForBill('SELL',b); let t=`*BHARAT AUTO TRADERS*\nBill: ${b.billNo} | Date: ${b.date}\nM/s. ${b.partyName}\n\n`; b.items.forEach((it,i)=>{t+=`${i+1}. ${it.name} (${it.qty} × ₹${it.unitSell}) = ₹${it.total}\n`;}); t+=`\n*Total: ₹${b.grandTotal}*\nPaid: ₹${Math.round(s)} | Baki: ₹${Math.max(0,Math.round(b.grandTotal-s))}`; window.open(`https://wa.me/${p&&p.phone?'91'+p.phone.replace(/\D/g,'').slice(-10):''}?text=${encodeURIComponent(t)}`,'_blank'); }
   function undoSellBill(id) {
-    if(!isOwner)return; const b=salesBills.find(x=>x.id===id); if(!b||!confirm(`Bill #${b.billNo} cancel karein?`))return; const touched=[];
-    b.items.forEach(it=>{const inv=inventory.find(x=>x.id===it.partId)||findMatchingInventoryItem(it.name,it.partNo);if(inv){inv.qty=(Number(inv.qty)||0)+(Number(it.qty)||0);touched.push(inv);}else{const ni={id:it.partId||('id_'+Date.now()),name:it.name,partNo:it.partNo||'',qty:Number(it.qty)||1,netCost:Number(it.netCost)||0,profitPct:it.profitPct??defaultProfitPct,sellPrice:Number(it.unitSell)||0,rack:it.rack||'',supplierHistory:it.supplierHistory||[]};inventory.unshift(ni);touched.push(ni);}});
-    salesBills=salesBills.filter(x=>x.id!==id); cloudUpsert('inv',touched); cloudDelete(id); document.getElementById('billDetailModal').classList.add('hidden'); saveAllState();
+  if(!isOwner)return; const b=salesBills.find(x=>x.id===id); if(!b||!confirm(`Bill #${b.billNo} cancel karein?`))return; const touched=[];
+  b.items.forEach(it=>{const inv=inventory.find(x=>x.id===it.partId)||findMatchingInventoryItem(it.name,it.partNo);if(inv){inv.qty=(Number(inv.qty)||0)+(Number(it.qty)||0);touched.push(inv);}else{const ni={id:it.partId||('id_'+Date.now()),name:it.name,partNo:it.partNo||'',qty:Number(it.qty)||1,netCost:Number(it.netCost)||0,profitPct:it.profitPct??defaultProfitPct,sellPrice:Number(it.unitSell)||0,rack:it.rack||'',supplierHistory:it.supplierHistory||[]};inventory.unshift(ni);touched.push(ni);}});
+  salesBills=salesBills.filter(x=>x.id!==id); cloudUpsert('inv',touched); cloudDelete(id); document.getElementById('billDetailModal').classList.add('hidden'); saveAllState();
   }
   function deletePurchaseRecord(id) { if(!isOwner)return; if(confirm('Sirf Purchase Bill delete karein?')){purchases=purchases.filter(x=>x.id!==id);cloudDelete(id);document.getElementById('billDetailModal').classList.add('hidden');saveAllState();} }
-
-  // --- PURCHASE BILL SCANNER ---
-  function populatePurSupplierDropdown(dN='',dP='',dG='',dA='') {
-    const sel=document.getElementById('purPartySelect'),sups=parties.filter(p=>p.type==='SUPPLIER'); let m=forcedSupplierIdForScan?sups.find(s=>s.id===forcedSupplierIdForScan):null; if(!m&&dN)m=sups.find(s=>s.name.toUpperCase()===dN.toUpperCase());
-    sel.innerHTML=`<option value="NEW">🆕 Naya Supplier...</option>`+sups.map(s=>`<option value="${s.id}" ${m&&m.id===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('');
-    if(!m){sel.value='NEW';document.getElementById('purNewSupplierName').classList.remove('hidden');document.getElementById('purNewSupplierName').value=dN||'';document.getElementById('purSupplierPhone').value=dP||'';document.getElementById('purSupplierGstin').value=dG||'';document.getElementById('purSupplierAddress').value=dA||'';}
-    else{sel.value=m.id;document.getElementById('purNewSupplierName').classList.add('hidden');document.getElementById('purSupplierPhone').value=m.phone||dP||'';document.getElementById('purSupplierGstin').value=m.gstin||dG||'';document.getElementById('purSupplierAddress').value=m.address||dA||'';}
+  
+  // --- GSTIN SMART CLEANER & VALIDATOR + PURCHASE BILL SCANNER ---
+  const BUYER_GSTIN = '24CVOPK3421J1ZI';
+  function cleanIndianGstin(raw) {
+  let g = String(raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (!g || g === BUYER_GSTIN) return '';
+  if (g.length === 15) {
+  const toNum = c => ({O:'0',Q:'0',D:'0',I:'1',L:'1',Z:'2',S:'5',B:'8',G:'6'}[c] || c);
+  const toChr = c => ({'0':'O','1':'I','2':'Z','5':'S','6':'G','8':'B'}[c] || c);
+  const arr = g.split('');
+  [0,1,7,8,9,10].forEach(i => arr[i] = toNum(arr[i]));
+  [2,3,4,5,6,11].forEach(i => arr[i] = toChr(arr[i]));
+  if (arr[13] === '2' || arr[13] === '7') arr[13] = 'Z';
+  g = arr.join('');
   }
-  function onPurPartySelectChange() { const v=document.getElementById('purPartySelect').value,isN=v==='NEW'; document.getElementById('purNewSupplierName').classList.toggle('hidden',!isN); if(!isN){const s=parties.find(p=>p.id===v);if(s){if(s.phone)document.getElementById('purSupplierPhone').value=s.phone;if(s.gstin)document.getElementById('purSupplierGstin').value=s.gstin;if(s.address)document.getElementById('purSupplierAddress').value=s.address;}} }
+  return g === BUYER_GSTIN ? '' : g;
+  }
+  function isValidIndianGstin(g) {
+  return /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(String(g || '').trim().toUpperCase());
+  }
+  function checkPreviewWarnings() {
+  const gEl = document.getElementById('purSupplierGstin'), errBox = document.getElementById('scanError');
+  if (!gEl || !errBox) return;
+  const gVal = gEl.value.trim().toUpperCase();
+  const msgs = [];
+  if (gVal === BUYER_GSTIN) {
+  gEl.classList.add('border-red-500', 'bg-red-50');
+  msgs.push('⚠️ Yeh aapka apna Bharat Auto ka GSTIN aa gaya hai — Supplier ka asli GSTIN daalein!');
+  } else if (gVal && !isValidIndianGstin(gVal)) {
+  gEl.classList.add('border-red-500', 'bg-red-50');
+  msgs.push(`⚠️ Supplier GSTIN "${gVal}" galat lag raha hai (15 digit check karein: 0/O, 1/I, Z/2).`);
+  } else {
+  gEl.classList.remove('border-red-500', 'bg-red-50');
+  }
+  const gt = Number(document.getElementById('purGrandTotal')?.value) || 0;
+  const itemsSum = pendingScanItems.reduce((s, it) => s + calcWith18(it.netCost) * (Number(it.qty) || 0), 0);
+  if (gt > 0 && pendingScanItems.length > 0 && Math.abs(gt - itemsSum) > Math.max(15, gt * 0.03)) {
+  msgs.push(`⚠️ Total Check Karein: Bill Total ₹${Math.round(gt)} hai, par Parts ka jod (18% sahit) ₹${Math.round(itemsSum)} aa raha hai.`);
+  }
+  if (msgs.length) { errBox.innerHTML = msgs.join('<br/>'); errBox.classList.remove('hidden'); }
+  else errBox.classList.add('hidden');
+  }
+  
+  function populatePurSupplierDropdown(dN='',dP='',dG='',dA='') {
+  const sel=document.getElementById('purPartySelect'),sups=parties.filter(p=>p.type==='SUPPLIER');
+  const cleanG = cleanIndianGstin(dG);
+  const normStr = s => String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+  let m=forcedSupplierIdForScan?sups.find(s=>s.id===forcedSupplierIdForScan):null;
+  if(!m&&cleanG)m=sups.find(s=>s.gstin&&normStr(s.gstin)===cleanG);
+  if(!m&&dN)m=sups.find(s=>s.name.toUpperCase()===dN.toUpperCase()||normStr(s.name)===normStr(dN));
+  sel.innerHTML=`<option value="NEW">🆕 Naya Supplier...</option>`+sups.map(s=>`<option value="${s.id}" ${m&&m.id===s.id?'selected':''}>${escapeHtml(s.name)}</option>`).join('');
+  if(!m){sel.value='NEW';document.getElementById('purNewSupplierName').classList.remove('hidden');document.getElementById('purNewSupplierName').value=dN||'';document.getElementById('purSupplierPhone').value=dP||'';document.getElementById('purSupplierGstin').value=cleanG||'';document.getElementById('purSupplierAddress').value=dA||'';}
+  else{sel.value=m.id;document.getElementById('purNewSupplierName').classList.add('hidden');document.getElementById('purSupplierPhone').value=m.phone||dP||'';document.getElementById('purSupplierGstin').value=(isValidIndianGstin(m.gstin)?m.gstin:cleanG)||m.gstin||'';document.getElementById('purSupplierAddress').value=m.address||dA||'';}
+  checkPreviewWarnings();
+  }
+  function onPurPartySelectChange() { const v=document.getElementById('purPartySelect').value,isN=v==='NEW'; document.getElementById('purNewSupplierName').classList.toggle('hidden',!isN); if(!isN){const s=parties.find(p=>p.id===v);if(s){if(s.phone)document.getElementById('purSupplierPhone').value=s.phone;if(s.gstin)document.getElementById('purSupplierGstin').value=s.gstin;if(s.address)document.getElementById('purSupplierAddress').value=s.address;}} checkPreviewWarnings(); }
   function openScannerModal(preId='') { if(!isOwner)return; forcedSupplierIdForScan=preId||''; document.getElementById('scannerModal').classList.remove('hidden'); document.getElementById('scanError').classList.add('hidden'); document.getElementById('previewProfitInput').value=defaultProfitPct; }
   function closeScannerModal() { document.getElementById('scannerModal').classList.add('hidden'); }
   function recalculatePendingCd() { const f=Math.max(0,1-(Number(document.getElementById('previewCdInput').value)||0)/100); pendingScanItems.forEach(it=>{it.netCost=+(it.rawExcl*f).toFixed(2);}); renderPreviewTable(); }
@@ -1148,138 +1194,145 @@
   function applyProfitToPreview(v) { const p=Number(v)||0; pendingScanItems.forEach(it=>it.profitPct=p); renderPreviewTable(); }
   function removePreviewRow(idx) { pendingScanItems.splice(idx,1); renderPreviewTable(); }
   function renderPreviewTable() {
-    document.getElementById('previewSection').classList.remove('hidden'); document.getElementById('previewCount').textContent=pendingScanItems.length;
-    document.getElementById('previewTableBody').innerHTML=pendingScanItems.map((it,idx)=>{const w18=calcWith18(it.netCost),sellP=calcSellPrice(it.netCost,it.profitPct),badge=it.matchedId?`<div class="text-[10px] text-blue-700 font-semibold">🔄 ${it.oldQty}+${it.qty}=${it.oldQty+Number(it.qty)}</div>`:`<div class="text-[10px] text-emerald-700">🆕 New</div>`;return`<tr class="${it.matchedId?'bg-blue-50/40':''}"><td class="p-1.5"><input type="text" value="${escapeHtml(it.name)}" onchange="pendingScanItems[${idx}].name=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-full border rounded px-1 py-0.5 text-xs uppercase font-medium" />${badge}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.partNo||'')}" onchange="pendingScanItems[${idx}].partNo=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-20 border rounded px-1 py-0.5 text-xs font-mono uppercase" /></td><td class="p-1.5"><input type="number" value="${it.qty}" onchange="pendingScanItems[${idx}].qty=Number(this.value)||1;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold" /></td><td class="p-1.5"><input type="number" step="0.01" value="${Number(it.netCost||0).toFixed(2)}" onchange="pendingScanItems[${idx}].netCost=Number(this.value)||0;renderPreviewTable();" class="w-18 border rounded px-1 py-0.5 text-xs" /></td><td class="p-1.5 font-semibold text-blue-700">₹${w18.toFixed(2)}</td><td class="p-1.5"><input type="number" value="${it.profitPct}" onchange="pendingScanItems[${idx}].profitPct=Number(this.value)||0;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold text-amber-700" /></td><td class="p-1.5 font-bold text-emerald-700">₹${sellP}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.rack||'')}" onchange="pendingScanItems[${idx}].rack=this.value.toUpperCase()" class="w-12 border rounded px-1 py-0.5 text-xs uppercase" /></td><td class="p-1.5"><button onclick="removePreviewRow(${idx})" class="text-red-500 font-bold">✕</button></td></tr>`;}).join('');
+  document.getElementById('previewSection').classList.remove('hidden'); document.getElementById('previewCount').textContent=pendingScanItems.length;
+  document.getElementById('previewTableBody').innerHTML=pendingScanItems.map((it,idx)=>{const w18=calcWith18(it.netCost),sellP=calcSellPrice(it.netCost,it.profitPct),badge=it.matchedId?`<div class="text-[10px] text-blue-700 font-semibold">🔄 ${it.oldQty}+${it.qty}=${it.oldQty+Number(it.qty)}</div>`:`<div class="text-[10px] text-emerald-700">🆕 New</div>`;return`<tr class="${it.matchedId?'bg-blue-50/40':''}"><td class="p-1.5"><input type="text" value="${escapeHtml(it.name)}" onchange="pendingScanItems[${idx}].name=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-full border rounded px-1 py-0.5 text-xs uppercase font-medium" />${badge}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.partNo||'')}" onchange="pendingScanItems[${idx}].partNo=this.value.toUpperCase();attachMatchesToPending();renderPreviewTable();" class="w-20 border rounded px-1 py-0.5 text-xs font-mono uppercase" /></td><td class="p-1.5"><input type="number" value="${it.qty}" onchange="pendingScanItems[${idx}].qty=Number(this.value)||1;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold" /></td><td class="p-1.5"><input type="number" step="0.01" value="${Number(it.netCost||0).toFixed(2)}" onchange="pendingScanItems[${idx}].netCost=Number(this.value)||0;renderPreviewTable();" class="w-18 border rounded px-1 py-0.5 text-xs" /></td><td class="p-1.5 font-semibold text-blue-700">₹${w18.toFixed(2)}</td><td class="p-1.5"><input type="number" value="${it.profitPct}" onchange="pendingScanItems[${idx}].profitPct=Number(this.value)||0;renderPreviewTable();" class="w-12 border rounded px-1 py-0.5 text-xs font-bold text-amber-700" /></td><td class="p-1.5 font-bold text-emerald-700">₹${sellP}</td><td class="p-1.5"><input type="text" value="${escapeHtml(it.rack||'')}" onchange="pendingScanItems[${idx}].rack=this.value.toUpperCase()" class="w-12 border rounded px-1 py-0.5 text-xs uppercase" /></td><td class="p-1.5"><button onclick="removePreviewRow(${idx})" class="text-red-500 font-bold">✕</button></td></tr>`;}).join('');
+  checkPreviewWarnings();
   }
   function savePreviewToStock() {
-    const selVal=document.getElementById('purPartySelect').value,sP=document.getElementById('purSupplierPhone').value.trim(),sG=document.getElementById('purSupplierGstin').value.trim().toUpperCase(),sA=document.getElementById('purSupplierAddress').value.trim();
-    let sup=selVal==='NEW'?findOrCreateParty(document.getElementById('purNewSupplierName').value.trim().toUpperCase(),'SUPPLIER',sP,sG,sA):parties.find(p=>p.id===selVal);
-    if(!sup)return alert('Supplier Name likhein!'); if(selVal!=='NEW'){if(sP)sup.phone=sP;if(sG)sup.gstin=sG;if(sA)sup.address=sA;}
-    const invNo=document.getElementById('purInvoiceNo').value.trim().toUpperCase()||('PUR-'+(purchases.length+1)),bDate=document.getElementById('purBillDate').value.trim()||todayStr();
-    const grandTotal=Number(document.getElementById('purGrandTotal').value)||Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*(Number(it.qty)||0),0)),paidAmount=Number(document.getElementById('purPaidAmount').value)||0;
-    const touched=[];
-    pendingScanItems.forEach(ni=>{
-      if((Number(ni.qty)||0)<=0)return; const sellP=calcSellPrice(ni.netCost,ni.profitPct),hE={supplier:sup.name,billNo:invNo,date:bDate,qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0};
-      let ex=ni.matchedId?inventory.find(x=>x.id===ni.matchedId):findMatchingInventoryItem(ni.name,ni.partNo);
-      if(ex){ex.qty=(Number(ex.qty)||0)+(Number(ni.qty)||0);ex.netCost=Number(ni.netCost)||0;ex.profitPct=Number(ni.profitPct)||defaultProfitPct;ex.sellPrice=sellP;ex.lastSupplier=sup.name;ex.lastBillNo=invNo;ex.lastBillDate=bDate;if(!Array.isArray(ex.supplierHistory))ex.supplierHistory=[];ex.supplierHistory.unshift(hE);if(ni.rack&&!ex.rack)ex.rack=ni.rack;if(ni.partNo&&!ex.partNo)ex.partNo=ni.partNo.toUpperCase();touched.push(ex);}
-      else{ex={id:'id_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),name:ni.name.toUpperCase(),partNo:(ni.partNo||'').toUpperCase(),qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0,profitPct:Number(ni.profitPct)||defaultProfitPct,sellPrice:sellP,rack:(ni.rack||'').toUpperCase(),lastSupplier:sup.name,lastBillNo:invNo,lastBillDate:bDate,supplierHistory:[hE]};inventory.unshift(ex);touched.push(ex);}
-    });
-    const pur={id:'pur_'+Date.now(),partyId:sup.id,partyName:sup.name,invoiceNo:invNo,date:bDate,grandTotal,paidAmount,items:pendingScanItems.map(it=>({name:it.name,partNo:it.partNo,qty:it.qty,netCost:it.netCost}))};
-    purchases.unshift(pur); cloudUpsert('party',sup); cloudUpsert('inv',touched); cloudUpsert('pur',pur);
-    pendingScanItems=[]; forcedSupplierIdForScan=''; document.getElementById('previewSection').classList.add('hidden'); closeScannerModal(); saveAllState();
-    alert(`✅ Party (${sup.name}) + Bill #${invNo} + Stock save & sync ho gaya!`);
+  const selVal=document.getElementById('purPartySelect').value,sP=document.getElementById('purSupplierPhone').value.trim(),sG=cleanIndianGstin(document.getElementById('purSupplierGstin').value),sA=document.getElementById('purSupplierAddress').value.trim();
+  let sup=selVal==='NEW'?findOrCreateParty(document.getElementById('purNewSupplierName').value.trim().toUpperCase(),'SUPPLIER',sP,sG,sA):parties.find(p=>p.id===selVal);
+  if(!sup)return alert('Supplier Name likhein!'); if(selVal!=='NEW'){if(sP)sup.phone=sP;if(sG)sup.gstin=sG;if(sA)sup.address=sA;}
+  const invNo=document.getElementById('purInvoiceNo').value.trim().toUpperCase()||('PUR-'+(purchases.length+1)),bDate=document.getElementById('purBillDate').value.trim()||todayStr();
+  const grandTotal=Number(document.getElementById('purGrandTotal').value)||Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*(Number(it.qty)||0),0)),paidAmount=Number(document.getElementById('purPaidAmount').value)||0;
+  const touched=[];
+  pendingScanItems.forEach(ni=>{
+  if((Number(ni.qty)||0)<=0)return; const sellP=calcSellPrice(ni.netCost,ni.profitPct),hE={supplier:sup.name,billNo:invNo,date:bDate,qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0};
+  let ex=ni.matchedId?inventory.find(x=>x.id===ni.matchedId):findMatchingInventoryItem(ni.name,ni.partNo);
+  if(ex){ex.qty=(Number(ex.qty)||0)+(Number(ni.qty)||0);ex.netCost=Number(ni.netCost)||0;ex.profitPct=Number(ni.profitPct)||defaultProfitPct;ex.sellPrice=sellP;ex.lastSupplier=sup.name;ex.lastBillNo=invNo;ex.lastBillDate=bDate;if(!Array.isArray(ex.supplierHistory))ex.supplierHistory=[];ex.supplierHistory.unshift(hE);if(ni.rack&&!ex.rack)ex.rack=ni.rack;if(ni.partNo&&!ex.partNo)ex.partNo=ni.partNo.toUpperCase();touched.push(ex);}
+  else{ex={id:'id_'+Date.now()+'_'+Math.random().toString(36).slice(2,6),name:ni.name.toUpperCase(),partNo:(ni.partNo||'').toUpperCase(),qty:Number(ni.qty)||1,netCost:Number(ni.netCost)||0,profitPct:Number(ni.profitPct)||defaultProfitPct,sellPrice:sellP,rack:(ni.rack||'').toUpperCase(),lastSupplier:sup.name,lastBillNo:invNo,lastBillDate:bDate,supplierHistory:[hE]};inventory.unshift(ex);touched.push(ex);}
+  });
+  const pur={id:'pur_'+Date.now(),partyId:sup.id,partyName:sup.name,invoiceNo:invNo,date:bDate,grandTotal,paidAmount,items:pendingScanItems.map(it=>({name:it.name,partNo:it.partNo,qty:it.qty,netCost:it.netCost}))};
+  purchases.unshift(pur); cloudUpsert('party',sup); cloudUpsert('inv',touched); cloudUpsert('pur',pur);
+  pendingScanItems=[]; forcedSupplierIdForScan=''; document.getElementById('previewSection').classList.add('hidden'); closeScannerModal(); saveAllState();
+  alert(`✅ Party (${sup.name}) + Bill #${invNo} + Stock save & sync ho gaya!`);
   }
-
-  // --- AI FILE PREP & GEMINI ---
+  
+  // --- AI FILE PREP (2000px HD) & GEMINI ---
   function fileToBase64(f){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result.split(',')[1]);r.onerror=()=>rej(new Error('File read error'));r.readAsDataURL(f);});}
-  async function prepareFileForAI(f){if(f.type==='application/pdf'||(f.name||'').toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=1700;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.85).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
-
+  async function prepareFileForAI(f){if(f.type==='application/pdf'||(f.name||'').toLowerCase().endsWith('.pdf'))return{mimeType:'application/pdf',base64Data:await fileToBase64(f)};return new Promise((res,rej)=>{const r=new FileReader();r.onerror=()=>rej(new Error('Photo error'));r.onload=e=>{const img=new Image();img.onload=()=>{const MAX=2000;let w=img.width,h=img.height;if(w>MAX||h>MAX){if(w>h){h=Math.round(h*MAX/w);w=MAX;}else{w=Math.round(w*MAX/h);h=MAX;}}const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(img,0,0,w,h);res({mimeType:'image/jpeg',base64Data:c.toDataURL('image/jpeg',0.90).split(',')[1]});};img.onerror=async()=>{try{res({mimeType:f.type||'image/jpeg',base64Data:await fileToBase64(f)});}catch(er){rej(er);}};img.src=e.target.result;};r.readAsDataURL(f);});}
+  
   function extractJsonFromGemini(data) {
-    const partsArr = data?.candidates?.[0]?.content?.parts || [];
-    const txt = partsArr.filter(p => !p.thought && p.text).map(p => p.text).join('\n').trim()
-      || partsArr.map(p => p.text || '').join('\n').trim();
-    const clean = txt.replace(/```json/gi, '').replace(/```/g, '').trim();
-    const m = clean.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
-    return JSON.parse(m ? m[0] : (clean || '{}'));
+  const partsArr = data?.candidates?.[0]?.content?.parts || [];
+  const txt = partsArr.filter(p => !p.thought && p.text).map(p => p.text).join('\n').trim()
+  || partsArr.map(p => p.text || '').join('\n').trim();
+  const clean = txt.replace(/```json/gi, '').replace(/```/g, '').trim();
+  const m = clean.match(/(\{[\s\S]*\}|\[[\s\S]*\])/);
+  return JSON.parse(m ? m[0] : (clean || '{}'));
   }
-
+  
   function pickItemsArray(p) {
-    if (Array.isArray(p)) return p;
-    if (!p || typeof p !== 'object') return [];
-    return p.items || p.lineItems || p.line_items || p.products || p.billItems || p.spareParts || p.goods || [];
+  if (Array.isArray(p)) return p;
+  if (!p || typeof p !== 'object') return [];
+  return p.items || p.lineItems || p.line_items || p.products || p.billItems || p.spareParts || p.goods || [];
   }
-
+  
   async function callGeminiWithFallback(parts, statusEl, checkParsedFn) {
-    if(!navigator.onLine)throw new Error('Internet band hai! AI Scan ke liye Net chalu karein.');
-    const apiKey=localStorage.getItem(API_KEY_STORAGE); if(!apiKey)throw new Error('Pehle ⚙️ mein Gemini API Key daalein.');
-    let lastError='Timeout';
-    for(const model of AI_MODELS){
-      if(statusEl)statusEl.textContent=`AI padh raha hai (${model})...`;
-      const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000);
-      try{
-        const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,{
-          method:'POST',
-          headers:{'Content-Type':'application/json'},
-          signal:ctrl.signal,
-          body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:"application/json"}})
-        });
-        clearTimeout(timer);
-        const data=await res.json().catch(()=>({}));
-        if(!res.ok){
-          lastError=`${model}: ${data.error?.message||('HTTP '+res.status)}`;
-          if(res.status===400&&lastError.toLowerCase().includes('api key'))throw new Error(lastError);
-          continue;
-        }
-        const parsed=extractJsonFromGemini(data);
-        if(checkParsedFn&&!checkParsedFn(parsed)){
-          lastError=`${model}: Bill mein items nahi mile`;
-          continue;
-        }
-        return{data,parsed,model};
-      }catch(e){
-        clearTimeout(timer);
-        lastError=e.name==='AbortError'?`${model} timeout`:`${model}: ${e.message}`;
-        if(lastError.toLowerCase().includes('api key'))throw new Error(lastError);
-      }
-    }
-    throw new Error(lastError);
+  if(!navigator.onLine)throw new Error('Internet band hai! AI Scan ke liye Net chalu karein.');
+  const apiKey=localStorage.getItem(API_KEY_STORAGE); if(!apiKey)throw new Error('Pehle ⚙️ mein Gemini API Key daalein.');
+  let lastError='Timeout';
+  for(const model of AI_MODELS){
+  if(statusEl)statusEl.textContent=`AI padh raha hai (${model})...`;
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000);
+  try{
+  const res=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`,{
+  method:'POST',
+  headers:{'Content-Type':'application/json'},
+  signal:ctrl.signal,
+  body:JSON.stringify({contents:[{role:'user',parts}],generationConfig:{responseMimeType:"application/json"}})
+  });
+  clearTimeout(timer);
+  const data=await res.json().catch(()=>({}));
+  if(!res.ok){
+  lastError=`${model}: ${data.error?.message||('HTTP '+res.status)}`;
+  if(res.status===400&&lastError.toLowerCase().includes('api key'))throw new Error(lastError);
+  continue;
   }
-
+  const parsed=extractJsonFromGemini(data);
+  if(checkParsedFn&&!checkParsedFn(parsed)){
+  lastError=`${model}: Bill mein items nahi mile`;
+  continue;
+  }
+  return{data,parsed,model};
+  }catch(e){
+  clearTimeout(timer);
+  lastError=e.name==='AbortError'?`${model} timeout`:`${model}: ${e.message}`;
+  if(lastError.toLowerCase().includes('api key'))throw new Error(lastError);
+  }
+  }
+  throw new Error(lastError);
+  }
+  
   async function handleRealBillUpload(event) {
-    const files=Array.from(event.target.files||[]); if(!files.length)return;
-    const errBox=document.getElementById('scanError'), loadingBox=document.getElementById('scanLoading'), loadingText=document.getElementById('scanLoadingText');
-    errBox.classList.add('hidden'); loadingBox.classList.remove('hidden'); document.getElementById('previewSection').classList.add('hidden');
-    try {
-      loadingText.textContent=`${files.length} file taiyar ho rahi hai...`; const fileParts=[];
-      for(const f of files){const{mimeType,base64Data}=await prepareFileForAI(f);fileParts.push({inline_data:{mime_type:mimeType,data:base64Data}});}
-      const prompt=`Extract SELLER/SUPPLIER details + invoice header + ALL spare part line items across all pages as JSON ONLY using this exact schema:
-{
+  const files=Array.from(event.target.files||[]); if(!files.length)return;
+  const errBox=document.getElementById('scanError'), loadingBox=document.getElementById('scanLoading'), loadingText=document.getElementById('scanLoadingText');
+  errBox.classList.add('hidden'); loadingBox.classList.remove('hidden'); document.getElementById('previewSection').classList.add('hidden');
+  try {
+  loadingText.textContent=`${files.length} file taiyar ho rahi hai...`; const fileParts=[];
+  for(const f of files){const{mimeType,base64Data}=await prepareFileForAI(f);fileParts.push({inline_data:{mime_type:mimeType,data:base64Data}});}
+  const prompt=`Extract SELLER/SUPPLIER details + invoice header + ALL spare part line items across all pages as JSON ONLY using this exact schema:
+  {
   "supplierName": "", "supplierPhone": "", "supplierGstin": "", "supplierAddress": "",
   "invoiceNo": "", "invoiceDate": "DD/MM/YYYY", "billGrandTotal": 0, "ratesAlreadyIncludeGst": false,
   "items": [{"name": "", "partNo": "", "qty": 1, "rate": 0, "discount": 0, "scheme": 0, "gst": 18, "taxableAmount": 0, "netAmount": 0}]
-}
-Rules: Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SELLER details! Ignore EXPENSES, FREIGHT, PACKING, ROUND OFF. Put Part No below Name into "partNo". All bills are 18% GST and rate is before GST unless MRP. Every product row MUST be inside "items" array.`;
-      const {parsed,model}=await callGeminiWithFallback([{text:prompt},...fileParts],loadingText,p=>pickItemsArray(p).length>0);
-      const itemsArray=pickItemsArray(parsed);
-      if(!itemsArray.length)throw new Error('Bill mein items nahi mile.');
-      populatePurSupplierDropdown(parsed.supplierName||'',parsed.supplierPhone||'',parsed.supplierGstin||'',parsed.supplierAddress||'');
-      document.getElementById('purInvoiceNo').value=parsed.invoiceNo||''; document.getElementById('purBillDate').value=parsed.invoiceDate||todayStr(); document.getElementById('purPaidAmount').value='0';
-      const p=Number(document.getElementById('previewProfitInput').value)||defaultProfitPct; document.getElementById('previewCdInput').value=0;
-      pendingScanItems=itemsArray.map(it=>{const nm=it.name||it.itemName||it.description||it.particulars||'PART',pn=it.partNo||it.part_no||it.code||'',qty=Number(it.qty??it.quantity??1)||1,rate=Number(it.rate??it.unitNetCost??it.price??0)||0,disc=Number(it.discount)||0,sch=Number(it.scheme)||0,tax=Number(it.taxableAmount)||0,net=Number(it.netAmount)||0,gst=Number(it.gst)||18,pre=Math.max(0,(rate*qty)-disc-sch);let rawExcl=0;if(tax>0){const adj=(sch>0&&Math.abs(tax-rate*qty)<1)?(tax-sch):tax;rawExcl=Math.max(0,adj)/qty;}else if(parsed.ratesAlreadyIncludeGst===true)rawExcl=((net>0?net:pre)/qty)/(1+gst/100);else rawExcl=pre/qty;return{name:String(nm).trim(),partNo:String(pn).trim(),qty,rawExcl:+rawExcl.toFixed(2),netCost:+rawExcl.toFixed(2),profitPct:p,rack:''};});
-      attachMatchesToPending(); recalculatePendingCd();
-      document.getElementById('purGrandTotal').value=Number(parsed.billGrandTotal)>0?parsed.billGrandTotal:Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*it.qty,0));
-      document.getElementById('usedModelBadge').textContent=model;
-    } catch(err){errBox.textContent='❌ '+err.message;errBox.classList.remove('hidden');} finally{loadingBox.classList.add('hidden');event.target.value='';}
   }
-
+  Strict Rules:
+  1. Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI). NEVER return "24CVOPK3421J1ZI" or Bharat Auto's name/phone/address in supplier fields! Extract ONLY the SELLER (top letterhead) details.
+  2. supplierGstin MUST be an exact 15-character Indian GSTIN (2 digits + 5 letters + 4 digits + 1 letter + 1 alnum + Z + 1 alnum, e.g. 24ABCDE1234F1Z5). Read 0 vs O, 1 vs I, 2 vs Z, 5 vs S very carefully!
+  3. Ignore EXPENSES, FREIGHT, PACKING, ROUND OFF. Put Part No below Name into "partNo".
+  4. All bills are 18% GST and rate is before GST unless MRP. Double-check qty & rate so sum(taxableAmount * 1.18) matches billGrandTotal. Every product row MUST be inside "items" array.`;
+  const {parsed,model}=await callGeminiWithFallback([{text:prompt},...fileParts],loadingText,p=>pickItemsArray(p).length>0);
+  const itemsArray=pickItemsArray(parsed);
+  if(!itemsArray.length)throw new Error('Bill mein items nahi mile.');
+  const supName = /BHARAT\s*AUTO/i.test(parsed.supplierName||'') ? '' : (parsed.supplierName||'');
+  populatePurSupplierDropdown(supName, parsed.supplierPhone||'', parsed.supplierGstin||'', parsed.supplierAddress||'');
+  document.getElementById('purInvoiceNo').value=parsed.invoiceNo||''; document.getElementById('purBillDate').value=parsed.invoiceDate||todayStr(); document.getElementById('purPaidAmount').value='0';
+  const p=Number(document.getElementById('previewProfitInput').value)||defaultProfitPct; document.getElementById('previewCdInput').value=0;
+  pendingScanItems=itemsArray.map(it=>{const nm=it.name||it.itemName||it.description||it.particulars||'PART',pn=it.partNo||it.part_no||it.code||'',qty=Number(it.qty??it.quantity??1)||1,rate=Number(it.rate??it.unitNetCost??it.price??0)||0,disc=Number(it.discount)||0,sch=Number(it.scheme)||0,tax=Number(it.taxableAmount)||0,net=Number(it.netAmount)||0,gst=Number(it.gst)||18,pre=Math.max(0,(rate*qty)-disc-sch);let rawExcl=0;if(tax>0){const adj=(sch>0&&Math.abs(tax-rate*qty)<1)?(tax-sch):tax;rawExcl=Math.max(0,adj)/qty;}else if(parsed.ratesAlreadyIncludeGst===true)rawExcl=((net>0?net:pre)/qty)/(1+gst/100);else rawExcl=pre/qty;return{name:String(nm).trim(),partNo:String(pn).trim(),qty,rawExcl:+rawExcl.toFixed(2),netCost:+rawExcl.toFixed(2),profitPct:p,rack:''};});
+  attachMatchesToPending();
+  document.getElementById('purGrandTotal').value=Number(parsed.billGrandTotal)>0?parsed.billGrandTotal:Math.round(pendingScanItems.reduce((s,it)=>s+calcWith18(it.netCost)*it.qty,0));
+  recalculatePendingCd();
+  document.getElementById('usedModelBadge').textContent=model;
+  } catch(err){errBox.textContent='❌ '+err.message;errBox.classList.remove('hidden');} finally{loadingBox.classList.add('hidden');event.target.value='';}
+  }
+  
   // --- PART PHOTO SCAN & AUDIT ---
   async function extractPartDetailsFromPhoto(f,st){const{mimeType,base64Data}=await prepareFileForAI(f);const{parsed:p}=await callGeminiWithFallback([{text:'Look at this auto spare part/box photo. Extract JSON ONLY: {"partNo":"","name":"","mrp":0}'},{inline_data:{mime_type:mimeType,data:base64Data}}],st);return{partNo:String(p.partNo||'').trim().toUpperCase(),name:String(p.name||'').trim().toUpperCase(),mrp:Number(p.mrp)||0};}
   function findMatchesForBoxScan(pNo,name){const cl=(pNo||'').replace(/[\s\-/]/g,'');return inventory.map(it=>{let s=0;const ip=(it.partNo||'').toUpperCase().replace(/[\s\-/]/g,'');if(cl&&ip){if(ip===cl)s=100;else if(cl.length>=4&&(ip.includes(cl)||cl.includes(ip)))s=90;}if(!s&&pNo)s=Math.max(s,scoreItemMatch(it,pNo));if(name)s=Math.max(s,scoreItemMatch(it,name));return{item:it,score:s};}).filter(x=>x.score>=55).sort((a,b)=>b.score-a.score);}
-
+  
   function openPartScannerModal() { document.getElementById('partScannerModal').classList.remove('hidden'); document.getElementById('partScanError').classList.add('hidden'); }
   function closePartScannerModal() { document.getElementById('partScannerModal').classList.add('hidden'); }
   async function handlePartPhotoScan(e) {
-    const f=e.target.files[0]; if(!f)return; const err=document.getElementById('partScanError'),box=document.getElementById('partScanPreviewBox'),load=document.getElementById('partScanLoading'),lT=document.getElementById('partScanLoadingText'),det=document.getElementById('partScanDetectedInfo'),res=document.getElementById('partScanResults');
-    err.classList.add('hidden'); res.innerHTML=''; document.getElementById('partScanThumb').src=URL.createObjectURL(f); box.classList.remove('hidden'); det.classList.add('hidden'); load.classList.remove('hidden');
-    try{lastPartScanQuery=await extractPartDetailsFromPhoto(f,lT);document.getElementById('detPartNo').textContent=lastPartScanQuery.partNo||'Nahi mila';document.getElementById('detName').textContent=lastPartScanQuery.name||'Nahi mila';if(lastPartScanQuery.mrp>0){document.getElementById('detMrp').textContent='₹'+lastPartScanQuery.mrp;document.getElementById('detMrpWrap').classList.remove('hidden');}else document.getElementById('detMrpWrap').classList.add('hidden');det.classList.remove('hidden');renderPartScanMatches();}
-    catch(er){err.textContent='❌ '+er.message;err.classList.remove('hidden');} finally{load.classList.add('hidden');e.target.value='';}
+  const f=e.target.files[0]; if(!f)return; const err=document.getElementById('partScanError'),box=document.getElementById('partScanPreviewBox'),load=document.getElementById('partScanLoading'),lT=document.getElementById('partScanLoadingText'),det=document.getElementById('partScanDetectedInfo'),res=document.getElementById('partScanResults');
+  err.classList.add('hidden'); res.innerHTML=''; document.getElementById('partScanThumb').src=URL.createObjectURL(f); box.classList.remove('hidden'); det.classList.add('hidden'); load.classList.remove('hidden');
+  try{lastPartScanQuery=await extractPartDetailsFromPhoto(f,lT);document.getElementById('detPartNo').textContent=lastPartScanQuery.partNo||'Nahi mila';document.getElementById('detName').textContent=lastPartScanQuery.name||'Nahi mila';if(lastPartScanQuery.mrp>0){document.getElementById('detMrp').textContent='₹'+lastPartScanQuery.mrp;document.getElementById('detMrpWrap').classList.remove('hidden');}else document.getElementById('detMrpWrap').classList.add('hidden');det.classList.remove('hidden');renderPartScanMatches();}
+  catch(er){err.textContent='❌ '+er.message;err.classList.remove('hidden');} finally{load.classList.add('hidden');e.target.value='';}
   }
   function renderPartScanMatches() {
-    const el=document.getElementById('partScanResults'),{partNo,name}=lastPartScanQuery;
-    if(!partNo&&!name){el.innerHTML='<div class="text-center text-xs text-slate-500 p-4 border rounded-xl">Saaf photo khinchein.</div>';return;}
-    const scored=findMatchesForBoxScan(partNo,name).slice(0,3), seeCost=isOwner||shopConfig.staffSeeCost, canSell=isOwner||shopConfig.staffCanSell;
-    let html=scored.length?`<p class="text-xs font-bold text-emerald-700">✅ Stock Mein Mila:</p>`+scored.map(({item})=>{
-      const w18=calcWith18(item.netCost), sellP=item.sellPrice||calcSellPrice(item.netCost,item.profitPct??defaultProfitPct), uSups=isOwner?getUniqueSuppliersForPart(item):[];
-      const costBox = seeCost ? `<div class="grid grid-cols-3 gap-2 bg-white p-2 rounded border text-center text-xs"><div>Net<br/><b>₹${Number(item.netCost).toFixed(2)}</b></div><div class="text-blue-700">With 18%<br/><b>₹${w18.toFixed(2)}</b></div><div class="text-emerald-700">Sell<br/><b>₹${sellP}</b></div></div>` : `<div class="bg-white p-2 rounded border text-center text-sm font-extrabold text-emerald-700">Sell Price: ₹${sellP}</div>`;
-      const actBtns = isOwner ? `<div class="grid grid-cols-3 gap-2"><button onclick="quickAddFromScan('${item.id}')" class="bg-blue-600 text-white font-bold py-2 rounded-lg text-xs">➕ Add</button><button onclick="openSellModal('${item.id}')" class="bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button><button onclick="openPartModal('${item.id}')" class="bg-slate-800 text-white font-bold py-2 rounded-lg text-xs">✏️ Edit</button></div>` : (canSell&&item.qty>0 ? `<button onclick="openSellModal('${item.id}')" class="w-full bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button>` : '');
-      return `<div class="border-2 border-emerald-400 bg-emerald-50/40 rounded-xl p-3 space-y-2"><div class="flex justify-between items-start"><div><p class="font-bold text-sm">${escapeHtml(item.name)}</p><p class="text-xs text-slate-600">Part: <b>${escapeHtml(item.partNo||'N/A')}</b> | Rack: <b>${escapeHtml(item.rack||'-')}</b></p></div><span class="px-2 py-0.5 rounded ${item.qty<=0?'bg-red-600':'bg-emerald-600'} text-white text-xs font-bold">Qty: ${item.qty}</span></div>${uSups.length?`<div class="flex flex-wrap gap-1">${uSups.map(u=>`<button onclick="openPartHistoryModal('${item.id}')" class="text-[10px] bg-white border px-1.5 py-0.5 rounded">🏢 ${escapeHtml(u.supplier)} (${escapeHtml(u.date||'-')})</button>`).join('')}</div>`:''}${costBox}${actBtns}</div>`;
-    }).join(''):`<div class="border-2 border-dashed border-amber-300 bg-amber-50 rounded-xl p-3 text-center text-xs font-bold text-amber-900">🆕 Stock Mein Nahi Hai</div>`;
-    el.innerHTML = html + (isOwner ? `<button onclick="addNewFromPhotoScan(lastPartScanQuery)" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl text-xs">➕ Is Photo Se Naya Part Add Karein</button>` : '');
+  const el=document.getElementById('partScanResults'),{partNo,name}=lastPartScanQuery;
+  if(!partNo&&!name){el.innerHTML='<div class="text-center text-xs text-slate-500 p-4 border rounded-xl">Saaf photo khinchein.</div>';return;}
+  const scored=findMatchesForBoxScan(partNo,name).slice(0,3), seeCost=isOwner||shopConfig.staffSeeCost, canSell=isOwner||shopConfig.staffCanSell;
+  let html=scored.length?`<p class="text-xs font-bold text-emerald-700">✅ Stock Mein Mila:</p>`+scored.map(({item})=>{
+  const w18=calcWith18(item.netCost), sellP=item.sellPrice||calcSellPrice(item.netCost,item.profitPct??defaultProfitPct), uSups=isOwner?getUniqueSuppliersForPart(item):[];
+  const costBox = seeCost ? `<div class="grid grid-cols-3 gap-2 bg-white p-2 rounded border text-center text-xs"><div>Net<br/><b>₹${Number(item.netCost).toFixed(2)}</b></div><div class="text-blue-700">With 18%<br/><b>₹${w18.toFixed(2)}</b></div><div class="text-emerald-700">Sell<br/><b>₹${sellP}</b></div></div>` : `<div class="bg-white p-2 rounded border text-center text-sm font-extrabold text-emerald-700">Sell Price: ₹${sellP}</div>`;
+  const actBtns = isOwner ? `<div class="grid grid-cols-3 gap-2"><button onclick="quickAddFromScan('${item.id}')" class="bg-blue-600 text-white font-bold py-2 rounded-lg text-xs">➕ Add</button><button onclick="openSellModal('${item.id}')" class="bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button><button onclick="openPartModal('${item.id}')" class="bg-slate-800 text-white font-bold py-2 rounded-lg text-xs">✏️ Edit</button></div>` : (canSell&&item.qty>0 ? `<button onclick="openSellModal('${item.id}')" class="w-full bg-emerald-600 text-white font-bold py-2 rounded-lg text-xs">💰 Sell</button>` : '');
+  return `<div class="border-2 border-emerald-400 bg-emerald-50/40 rounded-xl p-3 space-y-2"><div class="flex justify-between items-start"><div><p class="font-bold text-sm">${escapeHtml(item.name)}</p><p class="text-xs text-slate-600">Part: <b>${escapeHtml(item.partNo||'N/A')}</b> | Rack: <b>${escapeHtml(item.rack||'-')}</b></p></div><span class="px-2 py-0.5 rounded ${item.qty<=0?'bg-red-600':'bg-emerald-600'} text-white text-xs font-bold">Qty: ${item.qty}</span></div>${uSups.length?`<div class="flex flex-wrap gap-1">${uSups.map(u=>`<button onclick="openPartHistoryModal('${item.id}')" class="text-[10px] bg-white border px-1.5 py-0.5 rounded">🏢 ${escapeHtml(u.supplier)} (${escapeHtml(u.date||'-')})</button>`).join('')}</div>`:''}${costBox}${actBtns}</div>`;
+  }).join(''):`<div class="border-2 border-dashed border-amber-300 bg-amber-50 rounded-xl p-3 text-center text-xs font-bold text-amber-900">🆕 Stock Mein Nahi Hai</div>`;
+  el.innerHTML = html + (isOwner ? `<button onclick="addNewFromPhotoScan(lastPartScanQuery)" class="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl text-xs">➕ Is Photo Se Naya Part Add Karein</button>` : '');
   }
   function quickAddFromScan(id) { if(!isOwner)return; const it=inventory.find(x=>x.id===id); if(!it)return; const v=prompt(`"${it.name}" mein kitne add?`,"1"); if(v&&Number(v)>0){it.qty=Number(it.qty)+Number(v);cloudUpsert('inv',it);saveAllState();} }
   function addNewFromPhotoScan(src) { if(!isOwner)return; const s=src||lastPartScanQuery; openPartModal(''); document.getElementById('mName').value=s.name||''; document.getElementById('mPartNo').value=s.partNo||''; if(s.mrp>0){document.getElementById('mMrpHintVal').textContent='₹'+s.mrp;document.getElementById('mMrpHint').classList.remove('hidden');} }
   function addNewFromAuditText(q) { if(!isOwner)return; const txt=(q||document.getElementById('auditSearchInput').value||'').trim().toUpperCase(); openPartModal(''); if(txt){if(/\d/.test(txt)&&!txt.includes(' '))document.getElementById('mPartNo').value=txt;else document.getElementById('mName').value=txt;} }
-
+  
   function openAuditModal() { if(!isOwner)return; document.getElementById('auditSearchInput').value=''; lastAuditScan=null; lastDeletedItems=[]; document.getElementById('auditScanStatus').classList.add('hidden'); document.getElementById('auditUndoBox').classList.add('hidden'); setAuditFilter('PENDING'); document.getElementById('auditModal').classList.remove('hidden'); }
   function closeAuditModal() { document.getElementById('auditModal').classList.add('hidden'); }
   function setAuditFilter(m) { auditFilter=m; document.getElementById('tabAuditPending').className=m==='PENDING'?'px-2 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white':'px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border'; document.getElementById('tabAuditAll').className=m==='ALL'?'px-2 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white':'px-2 py-1.5 rounded-lg text-xs font-bold bg-white text-slate-700 border'; renderAuditList(); }
@@ -1287,18 +1340,18 @@ Rules: Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SEL
   function clearAuditScan() { lastAuditScan=null; document.getElementById('auditSearchInput').value=''; document.getElementById('auditScanStatus').classList.add('hidden'); setAuditFilter('PENDING'); }
   async function handleAuditPhotoScan(e) { const f=e.target.files[0];if(!f)return;const sb=document.getElementById('auditScanStatus'),st=document.getElementById('auditScanStatusText');sb.classList.remove('hidden');st.textContent='⏳ Photo padhi ja rahi hai...';try{lastAuditScan=await extractPartDetailsFromPhoto(f,st);document.getElementById('auditSearchInput').value=lastAuditScan.partNo||lastAuditScan.name||'';st.textContent=`📸 ${lastAuditScan.partNo||'-'} | ${lastAuditScan.name||'-'}`;setAuditFilter('ALL');}catch(er){st.textContent='❌ '+er.message;}finally{e.target.value='';} }
   function renderAuditList() {
-    document.getElementById('auditProgressText').textContent=`${inventory.filter(i=>i.audited).length} / ${inventory.length}`;
-    const q=document.getElementById('auditSearchInput').value;
-    let items=lastAuditScan?findMatchesForBoxScan(lastAuditScan.partNo,lastAuditScan.name).map(x=>x.item):inventory.map(item=>({item,score:scoreItemMatch(item,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.item);
-    if(auditFilter==='PENDING'&&!lastAuditScan)items=items.filter(i=>!i.audited);
-    const body=document.getElementById('auditListBody');
-    if(!items.length){if(lastAuditScan)body.innerHTML=`<div class="bg-amber-50 border-2 border-dashed border-amber-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-amber-900">🆕 Audit Mein Nahi Mila</p><button onclick="addNewFromPhotoScan(lastAuditScan)" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else if(q.trim())body.innerHTML=`<div class="bg-blue-50 border-2 border-dashed border-blue-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-blue-900">🆕 "${escapeHtml(q)}" Nahi Mila</p><button onclick="addNewFromAuditText()" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else body.innerHTML=`<div class="text-center py-8 text-xs text-slate-500">${auditFilter==='PENDING'?'🎉 Sabhi check ho gaye!':'Koi item nahi hai.'}</div>`;return;}
-    body.innerHTML=items.map(it=>`<div class="bg-white rounded-xl p-3 border ${it.audited?'border-emerald-300':'border-slate-200'} space-y-2"><div class="flex justify-between"><div><p class="font-bold text-xs">${escapeHtml(it.name)}</p><p class="text-[11px] text-slate-500">Part: <b>${escapeHtml(it.partNo||'N/A')}</b> | Qty: <b>${it.qty}</b></p></div>${it.audited?'<span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">✅</span>':''}</div><div class="flex flex-wrap items-center gap-2"><span class="text-[11px]">Asli:</span><input id="aq_${it.id}" type="number" min="0" value="${it.qty}" class="w-14 border rounded px-1.5 py-1 text-xs font-bold text-center" /><span class="text-[11px]">Rack:</span><input id="ar_${it.id}" type="text" value="${escapeHtml(it.rack||'')}" class="w-14 border rounded px-1.5 py-1 text-xs uppercase" /><div class="ml-auto flex gap-1"><button onclick="markAuditZero('${it.id}')" class="bg-red-100 text-red-700 font-bold px-2 py-1 rounded text-xs">0️⃣</button><button onclick="saveAuditRow('${it.id}')" class="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded text-xs">✅ Save</button></div></div></div>`).join('');
+  document.getElementById('auditProgressText').textContent=`${inventory.filter(i=>i.audited).length} / ${inventory.length}`;
+  const q=document.getElementById('auditSearchInput').value;
+  let items=lastAuditScan?findMatchesForBoxScan(lastAuditScan.partNo,lastAuditScan.name).map(x=>x.item):inventory.map(item=>({item,score:scoreItemMatch(item,q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).map(x=>x.item);
+  if(auditFilter==='PENDING'&&!lastAuditScan)items=items.filter(i=>!i.audited);
+  const body=document.getElementById('auditListBody');
+  if(!items.length){if(lastAuditScan)body.innerHTML=`<div class="bg-amber-50 border-2 border-dashed border-amber-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-amber-900">🆕 Audit Mein Nahi Mila</p><button onclick="addNewFromPhotoScan(lastAuditScan)" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else if(q.trim())body.innerHTML=`<div class="bg-blue-50 border-2 border-dashed border-blue-300 rounded-xl p-4 text-center space-y-2"><p class="text-xs font-bold text-blue-900">🆕 "${escapeHtml(q)}" Nahi Mila</p><button onclick="addNewFromAuditText()" class="bg-slate-900 text-white font-bold px-3 py-2 rounded-lg text-xs">➕ Add Karein</button></div>`;else body.innerHTML=`<div class="text-center py-8 text-xs text-slate-500">${auditFilter==='PENDING'?'🎉 Sabhi check ho gaye!':'Koi item nahi hai.'}</div>`;return;}
+  body.innerHTML=items.map(it=>`<div class="bg-white rounded-xl p-3 border ${it.audited?'border-emerald-300':'border-slate-200'} space-y-2"><div class="flex justify-between"><div><p class="font-bold text-xs">${escapeHtml(it.name)}</p><p class="text-[11px] text-slate-500">Part: <b>${escapeHtml(it.partNo||'N/A')}</b> | Qty: <b>${it.qty}</b></p></div>${it.audited?'<span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">✅</span>':''}</div><div class="flex flex-wrap items-center gap-2"><span class="text-[11px]">Asli:</span><input id="aq_${it.id}" type="number" min="0" value="${it.qty}" class="w-14 border rounded px-1.5 py-1 text-xs font-bold text-center" /><span class="text-[11px]">Rack:</span><input id="ar_${it.id}" type="text" value="${escapeHtml(it.rack||'')}" class="w-14 border rounded px-1.5 py-1 text-xs uppercase" /><div class="ml-auto flex gap-1"><button onclick="markAuditZero('${it.id}')" class="bg-red-100 text-red-700 font-bold px-2 py-1 rounded text-xs">0️⃣</button><button onclick="saveAuditRow('${it.id}')" class="bg-emerald-600 text-white font-bold px-2.5 py-1 rounded text-xs">✅ Save</button></div></div></div>`).join('');
   }
   function saveAuditRow(id) { const it=inventory.find(x=>x.id===id); if(!it)return; it.qty=Math.max(0,Number(document.getElementById(`aq_${id}`).value)||0); it.rack=document.getElementById(`ar_${id}`).value.trim().toUpperCase(); it.audited=true; cloudUpsert('inv',it); saveAllState(); }
   function markAuditZero(id) { const it=inventory.find(x=>x.id===id); if(!it)return; it.qty=0; it.audited=true; cloudUpsert('inv',it); saveAllState(); }
   function resetAuditMarks() { if(confirm('Reset ticks?')){inventory.forEach(i=>delete i.audited);cloudUpsert('inv',inventory);saveAllState();} }
-
+  
   // --- PART MODAL, LOW STOCK & SETTINGS ---
   function openPartModal(editId='') { if(!isOwner)return; document.getElementById('editPartId').value=editId; document.getElementById('mMrpHint').classList.add('hidden'); if(editId){const it=inventory.find(x=>x.id===editId);if(!it)return;document.getElementById('partModalTitle').textContent='✏️ Part Edit';document.getElementById('mName').value=it.name||'';document.getElementById('mPartNo').value=it.partNo||'';document.getElementById('mRack').value=it.rack||'';document.getElementById('mQty').value=it.qty??1;document.getElementById('mCost').value=it.netCost??0;document.getElementById('mCostWith18').value=calcWith18(it.netCost).toFixed(2);document.getElementById('mProfitPct').value=it.profitPct??defaultProfitPct;onModalProfitInput();}else{document.getElementById('partModalTitle').textContent='➕ Naya Part Add';['mName','mPartNo','mRack','mCost','mCostWith18','mSell'].forEach(i=>document.getElementById(i).value='');document.getElementById('mQty').value='1';document.getElementById('mProfitPct').value=defaultProfitPct;} document.getElementById('partModal').classList.remove('hidden'); }
   function closePartModal() { document.getElementById('partModal').classList.add('hidden'); }
@@ -1308,29 +1361,29 @@ Rules: Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SEL
   function onModalSellInput() { const w=Number(document.getElementById('mCostWith18').value)||calcWith18(document.getElementById('mCost').value);if(w>0)document.getElementById('mProfitPct').value=+((((Number(document.getElementById('mSell').value)||0)-w)/w)*100).toFixed(1); }
   function setModalProfit(p) { document.getElementById('mProfitPct').value=p; onModalProfitInput(); }
   function savePartModal() {
-    const name=document.getElementById('mName').value.trim(); if(!name)return alert('Product Name zaroori hai!');
-    const eid=document.getElementById('editPartId').value, q=Math.max(0,Number(document.getElementById('mQty').value)||0);
-    let net=Number(document.getElementById('mCost').value)||0; const w18=Number(document.getElementById('mCostWith18').value)||0; if(net<=0&&w18>0)net=+(w18/1.18).toFixed(2);
-    const prof=Number(document.getElementById('mProfitPct').value)||0, sell=Number(document.getElementById('mSell').value)||calcSellPrice(net,prof), isAudit=!document.getElementById('auditModal').classList.contains('hidden');
-    let touched=null;
-    if(eid){const i=inventory.findIndex(x=>x.id===eid);if(i!==-1){inventory[i]={...inventory[i],name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell};touched=inventory[i];}}
-    else{const data={name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell,audited:isAudit?true:undefined,supplierHistory:[]};const ex=findMatchingInventoryItem(data.name,data.partNo);if(ex&&confirm(`"${ex.name}" pehle se ${ex.qty} pcs hai! ${data.qty} add karein?`)){ex.qty+=data.qty;ex.netCost=data.netCost;ex.profitPct=data.profitPct;ex.sellPrice=data.sellPrice;if(data.rack)ex.rack=data.rack;if(isAudit)ex.audited=true;touched=ex;}else{touched={id:'id_'+Date.now(),...data};inventory.unshift(touched);}}
-    if(touched)cloudUpsert('inv',touched); closePartModal(); saveAllState();
+  const name=document.getElementById('mName').value.trim(); if(!name)return alert('Product Name zaroori hai!');
+  const eid=document.getElementById('editPartId').value, q=Math.max(0,Number(document.getElementById('mQty').value)||0);
+  let net=Number(document.getElementById('mCost').value)||0; const w18=Number(document.getElementById('mCostWith18').value)||0; if(net<=0&&w18>0)net=+(w18/1.18).toFixed(2);
+  const prof=Number(document.getElementById('mProfitPct').value)||0, sell=Number(document.getElementById('mSell').value)||calcSellPrice(net,prof), isAudit=!document.getElementById('auditModal').classList.contains('hidden');
+  let touched=null;
+  if(eid){const i=inventory.findIndex(x=>x.id===eid);if(i!==-1){inventory[i]={...inventory[i],name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell};touched=inventory[i];}}
+  else{const data={name:name.toUpperCase(),partNo:document.getElementById('mPartNo').value.trim().toUpperCase(),rack:document.getElementById('mRack').value.trim().toUpperCase(),qty:q,netCost:net,profitPct:prof,sellPrice:sell,audited:isAudit?true:undefined,supplierHistory:[]};const ex=findMatchingInventoryItem(data.name,data.partNo);if(ex&&confirm(`"${ex.name}" pehle se ${ex.qty} pcs hai! ${data.qty} add karein?`)){ex.qty+=data.qty;ex.netCost=data.netCost;ex.profitPct=data.profitPct;ex.sellPrice=data.sellPrice;if(data.rack)ex.rack=data.rack;if(isAudit)ex.audited=true;touched=ex;}else{touched={id:'id_'+Date.now(),...data};inventory.unshift(touched);}}
+  if(touched)cloudUpsert('inv',touched); closePartModal(); saveAllState();
   }
-
+  
   function openLowStockModal() { const low=inventory.filter(i=>(Number(i.qty)||0)<=1); document.getElementById('lowStockListBody').innerHTML=!low.length?'<p class="text-center py-4 text-slate-400">Stock OK hai!</p>':low.map(it=>`<div class="border rounded-xl p-2.5 flex justify-between items-center ${it.qty<=0?'bg-red-50 border-red-200':'bg-amber-50 border-amber-200'}"><div><p class="font-bold">${escapeHtml(it.name)}</p><p class="text-[11px] text-slate-600">Part: ${escapeHtml(it.partNo||'N/A')} | Rack: ${escapeHtml(it.rack||'-')}</p></div><span class="px-2 py-1 rounded ${it.qty<=0?'bg-red-600 text-white':'bg-amber-500'} text-xs font-bold">${it.qty} Pc</span></div>`).join(''); document.getElementById('lowStockModal').classList.remove('hidden'); }
   function closeLowStockModal() { document.getElementById('lowStockModal').classList.add('hidden'); }
   function copyLowStockForWhatsApp() { const low=inventory.filter(i=>(Number(i.qty)||0)<=1); if(!low.length)return; let t="*BHARAT AUTO TRADERS - Order*\n\n"; low.forEach((it,i)=>{t+=`${i+1}. ${it.name}${it.partNo?' ('+it.partNo+')':''} — ${it.qty} pc\n`;}); if(navigator.clipboard)navigator.clipboard.writeText(t).then(()=>alert('✅ Copy ho gaya!')); else prompt('Copy:',t); }
-
+  
   function openSettings() {
-    document.getElementById('apiKeyInput').value=localStorage.getItem(API_KEY_STORAGE)||'';
-    document.getElementById('sbUrlInput').value=localStorage.getItem(SB_URL_KEY)||'';
-    document.getElementById('sbKeyInput').value=localStorage.getItem(SB_KEY_KEY)||'';
-    document.getElementById('cfgOwnerPin').value=shopConfig.ownerPin||'1234';
-    document.getElementById('cfgStaffSell').checked=!!shopConfig.staffCanSell;
-    document.getElementById('cfgStaffCost').checked=!!shopConfig.staffSeeCost;
-    applyRoleUI();
-    document.getElementById('settingsModal').classList.remove('hidden');
+  document.getElementById('apiKeyInput').value=localStorage.getItem(API_KEY_STORAGE)||'';
+  document.getElementById('sbUrlInput').value=localStorage.getItem(SB_URL_KEY)||'';
+  document.getElementById('sbKeyInput').value=localStorage.getItem(SB_KEY_KEY)||'';
+  document.getElementById('cfgOwnerPin').value=shopConfig.ownerPin||'1234';
+  document.getElementById('cfgStaffSell').checked=!!shopConfig.staffCanSell;
+  document.getElementById('cfgStaffCost').checked=!!shopConfig.staffSeeCost;
+  applyRoleUI();
+  document.getElementById('settingsModal').classList.remove('hidden');
   }
   function closeSettings() { document.getElementById('settingsModal').classList.add('hidden'); }
   function saveApiKey() { localStorage.setItem(API_KEY_STORAGE,document.getElementById('apiKeyInput').value.trim()); closeSettings(); alert('✅ API Key saved!'); }
@@ -1338,15 +1391,18 @@ Rules: Buyer is "BHARAT AUTO TRADERS" (GSTIN 24CVOPK3421J1ZI) - extract ONLY SEL
   function restoreBackupJson(e) { const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{const d=JSON.parse(ev.target.result);if(!Array.isArray(d.inventory))throw new Error('Invalid file');if(confirm(`Restore ${d.inventory.length} items?`)){inventory=d.inventory.map(it=>({...it,qty:Math.max(0,Number(it.qty)||0)}));if(Array.isArray(d.parties))parties=d.parties;if(Array.isArray(d.purchases))purchases=d.purchases;if(Array.isArray(d.salesBills))salesBills=d.salesBills;if(Array.isArray(d.payments))payments=d.payments;if(d.defaultProfitPct!==undefined){defaultProfitPct=Number(d.defaultProfitPct);localStorage.setItem(PROFIT_KEY,defaultProfitPct);}saveAllState();if(sbClient)await pushAllLocalToCloud();closeSettings();alert('✅ Restore ho gaya!');}}catch(err){alert('❌ '+err.message);}e.target.value='';};r.readAsText(f); }
   function downloadExcelCsv() { const h=['Product Name','Part No','Rack','Last Bill Date','All Suppliers','Qty','Net Cost','With 18%','Profit %','Sell Price']; const rows=inventory.map(it=>{const sups=getUniqueSuppliersForPart(it).map(u=>`${u.supplier} (${u.date}: ₹${u.netCost})`).join(' | ')||(it.lastSupplier||'');return[`"${(it.name||'').replace(/"/g,'""')}"`,`"${it.partNo||''}"`,`"${it.rack||''}"`,`"${it.lastBillDate||''}"`,`"${sups.replace(/"/g,'""')}"`,it.qty,Number(it.netCost||0).toFixed(2),calcWith18(it.netCost).toFixed(2),it.profitPct??defaultProfitPct,it.sellPrice||calcSellPrice(it.netCost,defaultProfitPct)].join(',');}); const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([[h.join(','),...rows].join('\n')],{type:'text/csv'})); a.download=`bharat-auto-stock-${new Date().toISOString().slice(0,10)}.csv`; a.click(); }
   function clearAllData() { if(!isOwner)return; if(confirm('Sab kuch delete karein?')){const ids=[...inventory,...purchases,...salesBills,...parties,...payments].map(x=>x.id);cloudDelete(ids);inventory=[];purchases=[];salesBills=[];payments=[];parties=[{id:'party_cash',name:'WALK-IN CASH CUSTOMER',type:'CUSTOMER',phone:'',gstin:'',address:'',openingBalance:0}];saveAllState();closeSettings();} }
-
+  
   function downloadManifestJson() { const m={name:"Bharat Auto Traders",short_name:"Bharat Auto",start_url:"./",scope:"./",display:"standalone",orientation:"portrait",background_color:"#f3f4f6",theme_color:"#0f172a",icons:[{src:"./icon-192.png",sizes:"192x192",type:"image/png",purpose:"any"},{src:"./icon-512.png",sizes:"512x512",type:"image/png",purpose:"any"},{src:"./icon-512.png",sizes:"512x512",type:"image/png",purpose:"maskable"}]}; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'})); a.download='manifest.json'; a.click(); }
   function downloadSwJs() { const l=["const CACHE_NAME = 'bat-pwa-v2';","const CORE = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];","self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE_NAME).then((c) => Promise.allSettled(CORE.map((u) => c.add(u).catch(() => {}))))); self.skipWaiting(); });","self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))); self.clients.claim(); });","self.addEventListener('fetch', (e) => { if (e.request.method !== 'GET') return; const url = new URL(e.request.url); if (url.hostname.includes('generativelanguage.googleapis.com') || url.hostname.includes('supabase.co')) return; if (url.origin === self.location.origin) { e.respondWith(fetch(e.request).then((r) => { if (r && r.ok) { const cp = r.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)); } return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))); return; } e.respondWith(caches.match(e.request).then((cached) => cached || fetch(e.request).then((r) => { if (r && (r.ok || r.type === 'opaque')) { const cp = r.clone(); caches.open(CACHE_NAME).then((c) => c.put(e.request, cp)); } return r; }).catch(() => new Response('', { status: 200 })))); });"]; const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([l.join('\n')],{type:'application/javascript'})); a.download='sw.js'; a.click(); }
   function downloadPwaIcon(sz) { const c=document.createElement('canvas');c.width=sz;c.height=sz;const ctx=c.getContext('2d');ctx.fillStyle='#0f172a';ctx.fillRect(0,0,sz,sz);const bx=sz*0.22,by=sz*0.24,bw=sz*0.56,bh=sz*0.34,r=sz*0.08;ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(bx+r,by);ctx.lineTo(bx+bw-r,by);ctx.quadraticCurveTo(bx+bw,by,bx+bw,by+r);ctx.lineTo(bx+bw,by+bh-r);ctx.quadraticCurveTo(bx+bw,by+bh,bx+bw-r,by+bh);ctx.lineTo(bx+r,by+bh);ctx.quadraticCurveTo(bx,by+bh,bx,by+bh-r);ctx.lineTo(bx,by+r);ctx.quadraticCurveTo(bx,by,bx+r,by);ctx.fill();ctx.fillStyle='#0f172a';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`900 ${Math.round(sz*0.22)}px Arial,sans-serif`;ctx.fillText('BAT',sz/2,by+bh*0.54);ctx.fillStyle='#fff';ctx.font=`800 ${Math.round(sz*0.085)}px Arial,sans-serif`;ctx.fillText('BHARAT AUTO',sz/2,sz*0.72);c.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`icon-${sz}.png`;a.click();},'image/png'); }
-
+  
+  document.getElementById('purSupplierGstin')?.addEventListener('input', checkPreviewWarnings);
+  document.getElementById('purGrandTotal')?.addEventListener('input', checkPreviewWarnings);
+  
   applyRoleUI();
   renderInventory();
   if (initSupabaseClient()) { pullAllFromCloud(false); subscribeCloudRealtime(); }
   updateNetStatus();
-</script>
-</body>
-</html>
+  </script>
+  </body>
+  </html>
